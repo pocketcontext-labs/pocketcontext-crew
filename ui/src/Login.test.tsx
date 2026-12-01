@@ -798,3 +798,18 @@ it("offers email sign-in after the Drop callback fails", async () => {
   expect(signIn).toHaveBeenCalledExactlyOnceWith("synthetic-code", "synthetic-state");
   expect(location.hash).toBe("");
 });
+
+it("returns to the original workspace view after Drop sign-in", async () => {
+  vi.mocked(api.loginMode).mockImplementation(async (onDropSignIn) => {
+    onDropSignIn?.(true);
+    return "email-code";
+  });
+  const signIn = vi.spyOn(api, "loginWithDrop").mockResolvedValue(undefined);
+  const key = "pocketcontext.reader.dropReturn";
+  sessionStorage.setItem(key, JSON.stringify({ hash: "#/saved-view", expires: Date.now() + 1000 }));
+  history.replaceState(null, "", "/#code=synthetic-code&state=synthetic-state");
+  render(<Login />);
+  await waitFor(() => expect(signIn).toHaveBeenCalledExactlyOnceWith("synthetic-code", "synthetic-state"));
+  expect(location.hash).toBe("#/saved-view");
+  expect(sessionStorage.getItem(key)).toBeNull();
+});
