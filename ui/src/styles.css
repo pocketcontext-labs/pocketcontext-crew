@@ -118,6 +118,25 @@ select {
 .login-card .primary-button {
   width: 100%;
 }
+.login-methods .primary-button {
+  text-decoration: none;
+}
+.login-method-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.login-method-divider::before,
+.login-method-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid currentColor;
+  opacity: 0.3;
+}
 .login-card .login-link {
   display: block;
   margin: 20px auto 0;

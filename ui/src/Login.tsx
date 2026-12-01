@@ -221,9 +221,6 @@ export default function Login({
           <Brand />
           <strong>Crew</strong>
         </div>
-        {dropSignIn && !link && (
-          <a className="primary-button" href="/api/drop/sign-in">Sign in with Drop</a>
-        )}
         {mode === null && !error && (
           <p role="status">{t("Loading sign-in options…")}</p>
         )}
@@ -364,12 +361,18 @@ export default function Login({
           ) : (
             <>
               <h1>{t("Log in to Crew")}</h1>
+              {dropSignIn && (
+                <div className="login-methods">
+                  <a className="primary-button" href="/api/drop/sign-in">{t("Sign in with Drop")}</a>
+                  <p className="login-method-divider">{t("Or sign in by email")}</p>
+                </div>
+              )}
               <form onSubmit={email}>
                 <label>
                   {t("Email")}
                   <input
                     required
-                    autoFocus
+                    autoFocus={!dropSignIn}
                     name="email"
                     type="email"
                     autoComplete="email"
@@ -377,7 +380,7 @@ export default function Login({
                     defaultValue={address}
                   />
                 </label>
-                <button className="primary-button" disabled={busy}>
+                <button className={dropSignIn ? "primary-button secondary-button" : "primary-button"} disabled={busy}>
                   {t("Email me a sign-in code")}
                 </button>
               </form>
