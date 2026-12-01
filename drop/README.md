@@ -117,3 +117,11 @@ The default branch is main. The public Crew repository is the upstream source. T
 Crew declares `platform_backup_v1` in the Drop manifest. The private hook listener serves a ZIP containing `content.db` and checksum-verified attachment originals. The database includes agents, buckets, notes, revisions, tasks, events, reviews, artifacts, preferences and attachments. Public artifact links are revoked in the exported data. The destination retains its own Drop identity, sign-in configuration and integrations. The restored backend invalidates old sessions before accepting requests.
 
 Drop verifies the guest using a random challenge at `GET /control/backup-peer`, then uses its per-guest bearer on the same connection. `GET /control/backup` downloads the archive. `POST /control/restore` accepts the archive with `X-Drop-Source-App` and `X-Drop-Job` headers. Staging returns 202. The supervisor restarts Crew and `GET /control/restore-status` reports 200 for the job once its receipt is present in the ready database. Repeating an applied job returns its receipt. The maximum portable archive size is 90 MiB, subject to the workspace's available disk space.
+
+## Optional sign-in through Drop
+
+A registered workspace can offer **Sign in with Drop** beside its email code.
+The Drop catalog provides the public issuer configuration for that workspace
+through `POCKETCONTEXT_IDENTITY_LOGIN`. The app uses that configuration only
+for federated sign-in. Existing sessions and email-code sign-in continue to
+work without a connection to the control plane.

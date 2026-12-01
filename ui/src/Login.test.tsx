@@ -783,3 +783,18 @@ describe("emailed sign-in code", () => {
     expect(api.loginEmailCode).not.toHaveBeenCalled();
   });
 });
+
+it("offers email sign-in after the Drop callback fails", async () => {
+  vi.mocked(api.loginMode).mockImplementation(async (onDropSignIn) => {
+    onDropSignIn?.(true);
+    return "email-code";
+  });
+  const signIn = vi.spyOn(api, "loginWithDrop").mockRejectedValue(new Error("unavailable"));
+  history.replaceState(null, "", "/#code=synthetic-code&state=synthetic-state");
+  render(<StrictMode><Login /></StrictMode>);
+  expect(await screen.findByText(/Could not sign in with Drop/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Sign in with Drop" })).toHaveAttribute("href", "/api/drop/sign-in");
+  expect(screen.getByLabelText("Email")).toBeInTheDocument();
+  expect(signIn).toHaveBeenCalledExactlyOnceWith("synthetic-code", "synthetic-state");
+  expect(location.hash).toBe("");
+});

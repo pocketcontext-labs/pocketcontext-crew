@@ -140,14 +140,15 @@ export async function loginPassword(password: string): Promise<void> {
   );
 }
 export type AuthMode = "email" | "email-code" | "password";
-export async function loginMode(): Promise<AuthMode> {
+export async function loginMode(onDropSignIn?: (enabled: boolean) => void): Promise<AuthMode> {
   const client = new PocketBase(pb.baseURL, new BaseAuthStore());
-  const result = await client.send<{ mode: string; codeOnly?: boolean }>(
+  const result = await client.send<{ mode: string; codeOnly?: boolean; identitySignIn?: boolean }>(
     "/api/bundle/auth-mode",
     { method: "GET" },
   );
   if (result.mode !== "email" && result.mode !== "password")
     throw new Error("Unable to load sign-in options. Please try again.");
+  onDropSignIn?.(result.mode === "email" && result.identitySignIn === true);
   return result.mode === "email" && result.codeOnly === true
     ? "email-code"
     : result.mode;
@@ -176,6 +177,11 @@ export async function loginEmailCode(
       "/api/collections/users/auth-with-otp-code",
       { method: "POST", body: { otpId, code } },
     ),
+  );
+}
+export async function loginWithDrop(code: string, state: string): Promise<void> {
+  await signIn((client) =>
+    client.send<RecordAuthResponse>("/api/drop/sign-in", { method: "POST", body: { code, state } }),
   );
 }
 let refreshedAt = 0;
@@ -242,6 +248,7 @@ export const api = {
   requestEmailLogin,
   loginEmail,
   loginEmailCode,
+  loginWithDrop,
   refreshSession,
   logout,
 };

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -111,12 +112,21 @@ func serveDropBackend(ctx context.Context, mode string, submitCode func(string) 
 	}
 	defer os.RemoveAll(runtimeDir)
 	proxy := &appserver.HostedProxy{Header: appserver.HostedProxyXForwardedFor, Networks: []netip.Prefix{netip.PrefixFrom(ap.Addr(), ap.Addr().BitLen())}}
+	domain := os.Getenv("POCKETCONTEXT_DOMAIN")
+	identityLogin, err := appserver.ParseHostedIdentityLogin(
+		os.Getenv("POCKETCONTEXT_IDENTITY_LOGIN"), strings.TrimPrefix(appID, "d-"), "https://"+domain+"/",
+	)
+	if err != nil {
+		return err
+	}
 	return appserver.ServeContext(ctx, p, appserver.ServeOptions{
 		Hosted: true, Headless: true, MCP: true, MCPHandler: newMCPHandler,
-		HTTPSDomain: os.Getenv("POCKETCONTEXT_DOMAIN"), HostedHTTPAddress: addr, HostedProxy: proxy,
+		HTTPSDomain: domain, HostedHTTPAddress: addr, HostedProxy: proxy,
 		HostedConfig: &appserver.HostedConfig{
-			OwnerEmail:     os.Getenv("DROP_OWNER_EMAIL"),
-			SendSignInCode: submitCode,
+			IdentityLogin:     identityLogin,
+			IdentityLoginPath: "/api/drop/sign-in",
+			OwnerEmail:        os.Getenv("DROP_OWNER_EMAIL"),
+			SendSignInCode:    submitCode,
 		},
 		HostedInit: init, HostedRestore: mode == "recovered",
 	})
