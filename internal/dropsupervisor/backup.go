@@ -32,6 +32,18 @@ func (s *service) backupPeer(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Drop-Proof", hex.EncodeToString(mac.Sum(nil)))
 	w.WriteHeader(200)
 }
+func requestedArchiveLimit(r *http.Request) int64 {
+	raw := r.Header.Get("X-Drop-Max-Bytes")
+	if raw == "" {
+		return workspacecopy.MaxPlatformArchive
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 {
+		return workspacecopy.MaxPlatformArchive
+	}
+	return workspacecopy.ClampPlatformArchiveLimit(n)
+}
+
 func (s *service) backupHook(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	root := filepath.Join(s.root, "crew")
@@ -93,13 +105,14 @@ func (s *service) backupHook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.Objects = objects
+		maxBytes := requestedArchiveLimit(r)
 		started := false
-		err = p.WithArchive(ctx, func(f *os.File) error {
+		err = p.WithArchiveLimit(ctx, maxBytes, func(f *os.File) error {
 			st, err := f.Stat()
 			if err != nil {
 				return err
 			}
-			if st.Size() > workspacecopy.MaxPlatformArchive {
+			if st.Size() > maxBytes {
 				return workspacecopy.ErrPlatformArchiveLimit
 			}
 			w.Header().Set("Content-Type", "application/zip")
@@ -132,7 +145,7 @@ func (s *service) backupHook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "destination unavailable", 503)
 		return
 	}
-	if err := p.StagePlatform(ctx, job, source, r.Body); err != nil {
+	if err := p.StagePlatformLimit(ctx, job, source, r.Body, requestedArchiveLimit(r)); err != nil {
 		if errors.Is(err, workspacecopy.ErrPlatformArchiveLimit) {
 			http.Error(w, err.Error(), 413)
 			return

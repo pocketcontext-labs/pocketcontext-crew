@@ -18,8 +18,21 @@ import (
 
 const portableFormat = "crew-content/v1"
 const MaxPlatformArchive = 90 << 20
+const HardMaxPlatformArchive int64 = 5 << 30
 
-var ErrPlatformArchiveLimit = errors.New("platform backup exceeds 90 MiB")
+var ErrPlatformArchiveLimit = errors.New("platform backup exceeds archive size limit")
+
+// ClampPlatformArchiveLimit resolves an optional per-request backup ceiling.
+// Zero or negative values fall back to the historical 90 MiB default.
+func ClampPlatformArchiveLimit(limit int64) int64 {
+	if limit <= 0 {
+		return MaxPlatformArchive
+	}
+	if limit > HardMaxPlatformArchive {
+		return HardMaxPlatformArchive
+	}
+	return limit
+}
 
 type limitedArchiveWriter struct {
 	dst       io.Writer
@@ -58,6 +71,12 @@ func sqliteSnapshot(ctx context.Context, live, dest string) error {
 
 // WithArchive supplies the finished file while its temporary directory exists.
 func (p Platform) WithArchive(ctx context.Context, send func(*os.File) error) error {
+	return p.WithArchiveLimit(ctx, MaxPlatformArchive, send)
+}
+
+// WithArchiveLimit builds the portable backup zip up to maxBytes (clamped to HardMaxPlatformArchive).
+func (p Platform) WithArchiveLimit(ctx context.Context, maxBytes int64, send func(*os.File) error) error {
+	maxBytes = ClampPlatformArchiveLimit(maxBytes)
 	dir, err := p.scratch()
 	if err != nil {
 		return err
@@ -118,7 +137,7 @@ func (p Platform) WithArchive(ctx context.Context, send func(*os.File) error) er
 		return err
 	}
 	defer out.Close()
-	z := zip.NewWriter(&limitedArchiveWriter{dst: out, remaining: MaxPlatformArchive})
+	z := zip.NewWriter(&limitedArchiveWriter{dst: out, remaining: maxBytes})
 	if err = zipFile(z, "content.db", data, nil); err != nil {
 		return err
 	}
@@ -183,6 +202,11 @@ func platformID(job string) string { return fmt.Sprintf("%x", sha256.Sum256([]by
 // The staging directory becomes visible to the supervisor only after all originals
 // and the replacement SQLite database have passed verification.
 func (p Platform) StagePlatform(ctx context.Context, job, source string, body io.Reader) error {
+	return p.StagePlatformLimit(ctx, job, source, body, MaxPlatformArchive)
+}
+
+func (p Platform) StagePlatformLimit(ctx context.Context, job, source string, body io.Reader, maxBytes int64) error {
+	maxBytes = ClampPlatformArchiveLimit(maxBytes)
 	dir, err := p.scratch()
 	if err != nil {
 		return err
@@ -193,12 +217,12 @@ func (p Platform) StagePlatform(ctx context.Context, job, source string, body io
 	if err != nil {
 		return err
 	}
-	n, err := io.Copy(f, io.LimitReader(body, MaxPlatformArchive+1))
+	n, err := io.Copy(f, io.LimitReader(body, maxBytes+1))
 	err = errors.Join(err, f.Close())
 	if err != nil {
 		return err
 	}
-	if n > MaxPlatformArchive {
+	if n > maxBytes {
 		return ErrPlatformArchiveLimit
 	}
 	z, err := zip.OpenReader(input)
