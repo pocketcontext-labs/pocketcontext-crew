@@ -216,6 +216,14 @@ func ReconcileRestoredOwner(ctx context.Context, dbPath, targetEmail string, loc
 			return err
 		}
 	}
+	// Portable backups exclude the pre-0.2 local legacy-knowledge rollback
+	// directory, so clear any stale _crew_legacy_archive anchor when that
+	// directory is absent beside the restored database.
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dbPath), "legacy-knowledge")); errors.Is(err, os.ErrNotExist) {
+		if _, err := tx.ExecContext(ctx, "DROP TABLE IF EXISTS _crew_legacy_archive"); err != nil {
+			return err
+		}
+	}
 	// Remove Drop-internal identity table when restoring into a non-Drop environment.
 	if localMode {
 		_, _ = tx.ExecContext(ctx, "DROP TABLE IF EXISTS _crew_drop_identity")

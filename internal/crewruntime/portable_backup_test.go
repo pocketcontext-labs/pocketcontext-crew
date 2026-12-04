@@ -94,6 +94,15 @@ func TestPortableBackupRouteAndReconcile(t *testing.T) {
 		t.Fatalf("anonymous GET /api/crew/portable-backup = %d, want 401", anonRec.Code)
 	}
 
+	// Simulate an upgraded pre-0.2 workspace carrying a _crew_legacy_archive
+	// anchor while legacy-knowledge/ is excluded from portable backups.
+	if _, err := a.app.DB().NewQuery("CREATE TABLE IF NOT EXISTS _crew_legacy_archive (id INTEGER PRIMARY KEY CHECK(id=1), archive TEXT NOT NULL, manifest_sha256 TEXT NOT NULL)").Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.app.DB().NewQuery("INSERT OR REPLACE INTO _crew_legacy_archive (id, archive, manifest_sha256) VALUES (1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')").Execute(); err != nil {
+		t.Fatal(err)
+	}
+
 	// Signed-in owner receives a valid portable backup ZIP.
 	req := httptest.NewRequest("GET", "/api/crew/portable-backup", nil)
 	req.Header.Set("Authorization", a.token)
@@ -124,5 +133,8 @@ func TestPortableBackupRouteAndReconcile(t *testing.T) {
 	// Reconcile restored owner email for a different destination host.
 	if err := ReconcileRestoredOwner(context.Background(), ext.DBPath, "new-owner@example.com", false); err != nil {
 		t.Fatalf("ReconcileRestoredOwner failed: %v", err)
+	}
+	if err := verifyKnowledgeArchiveTree(ext.LocalDir, ext.DBPath); err != nil {
+		t.Fatalf("verifyKnowledgeArchiveTree failed after restore: %v", err)
 	}
 }
