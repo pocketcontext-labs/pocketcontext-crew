@@ -203,6 +203,13 @@ func PrepareTrialAttachments(ctx context.Context, app core.App) error {
 	defer pace.Stop()
 	var totalUploads int
 	uploaded := make(map[string]struct{})
+	if lister, ok := objects.(interface {
+		Existing(context.Context) (map[string]struct{}, error)
+	}); ok {
+		if existing, err := lister.Existing(ctx); err == nil {
+			uploaded = existing
+		}
+	}
 	for {
 		var ids []string
 		if err := app.DB().NewQuery("SELECT id FROM _crew_drop_pending_files ORDER BY id LIMIT {:limit}").Bind(dbx.Params{"limit": promoteBatchSize}).Column(&ids); err != nil {

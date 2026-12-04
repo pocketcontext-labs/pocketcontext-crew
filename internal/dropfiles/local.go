@@ -52,3 +52,27 @@ func (s localObjects) Get(ctx context.Context, digest string) (io.ReadCloser, er
 	}
 	return os.Open(filepath.Join(string(s), digest))
 }
+
+func (s localObjects) Existing(ctx context.Context) (map[string]struct{}, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(string(s))
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string]struct{}{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]struct{}, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if _, err := digestBytes(name); err == nil {
+			out[name] = struct{}{}
+		}
+	}
+	return out, nil
+}

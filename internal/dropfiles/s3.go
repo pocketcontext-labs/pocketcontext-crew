@@ -156,6 +156,40 @@ func (s *s3Objects) Get(ctx context.Context, digest string) (io.ReadCloser, erro
 	return result.Body, nil
 }
 
+// Existing lists attachment SHA-256 keys already durably stored under this app's prefix.
+// Since every key is content-addressed and written with IfNoneMatch="*" + ChecksumSHA256,
+// an in-place restore can skip re-uploading objects already present in S3.
+func (s *s3Objects) Existing(ctx context.Context) (map[string]struct{}, error) {
+	out := make(map[string]struct{})
+	var token *string
+	for {
+		res, err := s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+			Bucket:            &s.bucket,
+			Prefix:            &s.prefix,
+			ContinuationToken: token,
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, obj := range res.Contents {
+			if obj.Key == nil {
+				continue
+			}
+			digest, ok := strings.CutPrefix(*obj.Key, s.prefix)
+			if !ok {
+				continue
+			}
+			if _, err := digestBytes(digest); err == nil {
+				out[digest] = struct{}{}
+			}
+		}
+		if res.IsTruncated == nil || !*res.IsTruncated || res.NextContinuationToken == nil {
+			return out, nil
+		}
+		token = res.NextContinuationToken
+	}
+}
+
 // Verify copies the expected number of bytes and checks the digest stored in Crew's database.
 // The caller publishes the destination only after this succeeds.
 func Verify(dst io.Writer, src io.Reader, digest string, size int64) error {
