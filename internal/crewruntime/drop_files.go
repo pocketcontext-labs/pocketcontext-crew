@@ -183,8 +183,9 @@ func PrepareTrialAttachments(ctx context.Context, app core.App) error {
 	if objects == nil {
 		return errors.New("attachment replica is unavailable")
 	}
-	const promoteBatchSize = 64
-	const promoteWorkers = 10
+	const promoteBatchSize = 16
+	const promoteWorkers = 4
+	const promoteFreeBurst = 80
 	if prep, ok := objects.(interface{ Prepare(context.Context) error }); ok {
 		if err := prep.Prepare(ctx); err != nil {
 			return err
@@ -196,6 +197,11 @@ func PrepareTrialAttachments(ctx context.Context, app core.App) error {
 			_ = root.Close()
 		}
 	}()
+	// Stay comfortably below the host S3 proxy's steady-state per-app RPS limit
+	// (20 req/s, burst 200) after an initial fast burst.
+	pace := time.NewTicker(65 * time.Millisecond)
+	defer pace.Stop()
+	var totalUploads int
 	uploaded := make(map[string]struct{})
 	for {
 		var ids []string
@@ -213,15 +219,17 @@ func PrepareTrialAttachments(ctx context.Context, app core.App) error {
 			}
 		}
 		type item struct {
+			idx        int
 			id         string
 			relPath    string
 			size       int64
 			hash       string
 			needUpload bool
+			paced      bool
 		}
 		batch := make([]item, 0, len(ids))
 		batchHashes := make(map[string]struct{}, len(ids))
-		for _, id := range ids {
+		for i, id := range ids {
 			record, err := app.FindRecordById("crew_attachments", id)
 			if err != nil {
 				return err
@@ -231,12 +239,19 @@ func PrepareTrialAttachments(ctx context.Context, app core.App) error {
 			_, seenNow := batchHashes[hash]
 			needUpload := !seenPrev && !seenNow
 			batchHashes[hash] = struct{}{}
+			paced := false
+			if needUpload {
+				totalUploads++
+				paced = totalUploads > promoteFreeBurst
+			}
 			batch = append(batch, item{
+				idx:        i,
 				id:         id,
 				relPath:    filepath.Join(record.BaseFilesPath(), record.GetString("file")),
 				size:       record.GetInt64("size"),
 				hash:       hash,
 				needUpload: needUpload,
+				paced:      paced,
 			})
 		}
 
@@ -248,6 +263,7 @@ func PrepareTrialAttachments(ctx context.Context, app core.App) error {
 		}
 		close(jobs)
 
+		succeeded := make([]bool, len(batch))
 		var (
 			wg       sync.WaitGroup
 			errOnce  sync.Once
@@ -261,6 +277,13 @@ func PrepareTrialAttachments(ctx context.Context, app core.App) error {
 					if workCtx.Err() != nil {
 						return
 					}
+					if it.paced {
+						select {
+						case <-workCtx.Done():
+							return
+						case <-pace.C:
+						}
+					}
 					if err := promoteTrialFile(workCtx, root, objects, it.relPath, it.hash, it.size, it.needUpload); err != nil {
 						errOnce.Do(func() {
 							firstErr = fmt.Errorf("replicate trial attachment %s: %w", it.id, err)
@@ -268,26 +291,43 @@ func PrepareTrialAttachments(ctx context.Context, app core.App) error {
 						})
 						return
 					}
+					succeeded[it.idx] = true
 				}
 			}()
 		}
 		wg.Wait()
 		cancel()
+
+		for _, it := range batch {
+			if it.needUpload && succeeded[it.idx] {
+				uploaded[it.hash] = struct{}{}
+			}
+		}
+		// Persist progress for every attachment whose content is now verified in S3
+		// even if another item in the batch failed, so retries never redo completed uploads.
+		doneIDs := make([]string, 0, len(batch))
+		for _, it := range batch {
+			if !succeeded[it.idx] {
+				continue
+			}
+			if _, ok := uploaded[it.hash]; ok {
+				doneIDs = append(doneIDs, it.id)
+			}
+		}
+		if len(doneIDs) > 0 {
+			if err := app.RunInTransaction(func(tx core.App) error {
+				for _, id := range doneIDs {
+					if _, err := tx.DB().NewQuery("DELETE FROM _crew_drop_pending_files WHERE id={:id}").Bind(dbx.Params{"id": id}).Execute(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
 		if firstErr != nil {
 			return firstErr
-		}
-		for hash := range batchHashes {
-			uploaded[hash] = struct{}{}
-		}
-		if err := app.RunInTransaction(func(tx core.App) error {
-			for _, id := range ids {
-				if _, err := tx.DB().NewQuery("DELETE FROM _crew_drop_pending_files WHERE id={:id}").Bind(dbx.Params{"id": id}).Execute(); err != nil {
-					return err
-				}
-			}
-			return nil
-		}); err != nil {
-			return err
 		}
 	}
 }
@@ -304,12 +344,31 @@ func promoteTrialFile(ctx context.Context, root *os.Root, objects dropfiles.Obje
 	if !needUpload {
 		return nil
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return err
+	backoffs := []time.Duration{
+		300 * time.Millisecond,
+		600 * time.Millisecond,
+		1200 * time.Millisecond,
+		2400 * time.Millisecond,
+		4 * time.Second,
 	}
-	upload, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	return objects.Put(upload, hash, size, f)
+	var lastErr error
+	for attempt := range len(backoffs) + 1 {
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		upload, cancel := context.WithTimeout(ctx, time.Minute)
+		lastErr = objects.Put(upload, hash, size, f)
+		cancel()
+		if lastErr == nil || ctx.Err() != nil || attempt == len(backoffs) {
+			return lastErr
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(backoffs[attempt]):
+		}
+	}
+	return lastErr
 }
 
 // collectRemoteAttachmentsForBackup downloads any crew_attachments originals
