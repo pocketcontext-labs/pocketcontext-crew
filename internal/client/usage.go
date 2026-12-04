@@ -46,6 +46,9 @@ Setup and server:
   manual --out NEW_DIR  export the embedded user manual offline
   upgrade-check --db DB [--from VERSION] [--inventory]
                        local, read-only upgrade diagnostic; starts nothing
+  backup --out FILE    export a portable ZIP backup (manifest.json + local/ + s3/)
+  restore FILE [--owner-email EMAIL]
+                       restore a portable ZIP backup into a stopped project
 
 Instance:
   whoami               show the signed-in Crew instance, name and version

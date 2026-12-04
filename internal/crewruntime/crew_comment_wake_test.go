@@ -319,7 +319,7 @@ func TestCapabilitiesDescribeCommentWakeAndHandoffLimit(t *testing.T) {
 	for name, raw := range ops {
 		want := "shared_mcp"
 		switch name {
-		case "webhook.credentials.update", "upload_link.create", "artifact.publish", "artifact.replace", "artifact.revoke", "artifact.set_expiry", "artifact.archive", "artifact.restore":
+		case "webhook.credentials.update", "upload_link.create", "mcp.redirect_exceptions.update", "artifact.publish", "artifact.replace", "artifact.revoke", "artifact.set_expiry", "artifact.archive", "artifact.restore":
 			want = "owner_browser"
 		}
 		if authority := raw.(map[string]any)["authority"]; authority != want {

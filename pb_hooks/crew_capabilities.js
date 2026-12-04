@@ -776,6 +776,23 @@ function document() {
         "Reader preferences; send at least one. instance_line_visible and instance_line_color control the 3 px line on every device. session_guide_off hides the Start a session guide (the owner's \"Don't show this again\"). language is the reader's language (\"\" follows the browser). agent_tap is what tapping an agent on Home does: all (open_agent, show_tasks or copy_prompt) and agents (agent id to open_agent, show_tasks or copy_prompt; ids must exist); it replaces the whole value, null clears it. hidden_help lists the help panels the owner hid with \"Don't show this again\" (ids such as page.home; replaces the whole list, [] or null shows all help again). Change them only when the owner asks.",
     },
   );
+  op(
+    "mcp.redirect_exceptions.update",
+    {
+      mcp_redirect_exceptions: {
+        type: "array",
+        maxItems: 32,
+        items: str,
+      },
+    },
+    ["mcp_redirect_exceptions"],
+    {
+      revision: "settings",
+      owner: true,
+      description:
+        "Owner-browser-only list of up to 32 exact private-scheme OAuth callback URIs permitted for legacy native desktop MCP clients such as Cursor.",
+    },
+  );
   op("execution.validate", event, ["event_id", "epoch", "generation"], {
     result: {
       type: "object",

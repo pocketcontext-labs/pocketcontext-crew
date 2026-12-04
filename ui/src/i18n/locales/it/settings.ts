@@ -170,6 +170,23 @@ const it: Record<string, string> = {
     "Impossibile preparare il prompt di sessione per {name}. Controlla la connessione e riprova.",
   View: "Visualizza",
   "sheet|Done": "Fine",
+  // Portable backup & native desktop MCP clients
+  "Saved. Changes apply to new connections right away.":
+    "Salvato. Le modifiche si applicano subito alle nuove connessioni.",
+  "Could not update MCP client settings.":
+    "Impossibile aggiornare le impostazioni del client MCP.",
+  "Native desktop clients": "Client desktop nativi",
+  "Some desktop apps use a private callback URI instead of localhost or HTTPS. Turn on only the clients you use.":
+    "Alcune app desktop usano un URI di callback privato invece di localhost o HTTPS. Attiva solo i client che usi.",
+  "Allow Cursor desktop": "Consenti Cursor desktop",
+  "Custom callback URIs": "URI di callback personalizzati",
+  "Custom callback URI": "URI di callback personalizzato",
+  Add: "Aggiungi",
+  Backup: "Backup",
+  "Downloaded {name}": "Scaricato {name}",
+  "Could not download backup.": "Impossibile scaricare il backup.",
+  "Preparing backup…": "Preparazione del backup…",
+  "Download portable backup (.zip)": "Scarica backup portatile (.zip)",
 };
 
 export default it;

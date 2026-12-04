@@ -823,6 +823,8 @@ function write(e, isAgent) {
   // Owner-browser-only, like webhook credentials: refused before idempotency.
   if (isAgent && b.action === "upload_link.create")
     throw new ForbiddenError("Create upload links in the owner UI");
+  if (isAgent && b.action === "mcp.redirect_exceptions.update")
+    throw new ForbiddenError("Change MCP callback settings in the owner UI");
   // Bots draft artifacts; only the owner's browser publishes, replaces or
   // revokes them (the outbound gate), also refused before idempotency.
   if (isAgent && artifacts.OWNER_ACTIONS.includes(b.action))

@@ -1,0 +1,181 @@
+package client
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/pocketcontext-labs/pocketcontext-core/appserver"
+	"github.com/pocketcontext-labs/pocketcontext-core/atomicfile"
+	"github.com/pocketcontext-labs/pocketcontext-core/portablebackup"
+	"github.com/pocketcontext-labs/pocketcontext-crew/internal/appconfig"
+	"github.com/pocketcontext-labs/pocketcontext-crew/internal/crewpolicy"
+	"github.com/pocketcontext-labs/pocketcontext-crew/internal/crewruntime"
+)
+
+func runPortableBackup(p *appserver.Project, a *args, pretty bool) error {
+	if err := a.need(0, "backup --out FILE"); err != nil {
+		return err
+	}
+	outPath := a.flags["out"]
+	if outPath == "" {
+		return fail(2, "usage: pocketcontext-crew backup --out FILE")
+	}
+	if _, err := os.Lstat(outPath); err == nil {
+		return fail(2, "output file already exists: %s", outPath)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fail(1, "%v", err)
+	}
+	liveDB := appserver.NewStore(p).LivePath()
+	if _, err := os.Stat(liveDB); errors.Is(err, os.ErrNotExist) {
+		liveDB = p.DB
+	}
+	if _, err := os.Stat(liveDB); err != nil {
+		return fail(1, "no database found at %s", liveDB)
+	}
+	if err := os.MkdirAll(p.Cache, 0700); err != nil {
+		return fail(1, "%v", err)
+	}
+	if err := crewruntime.CreateCrewPortableBackup(context.Background(), outPath, liveDB, filepath.Dir(p.DB), p.Cache, nil, portablebackup.DefaultMaxBytes); err != nil {
+		return fail(1, "%v", err)
+	}
+	f, err := os.Open(outPath)
+	if err != nil {
+		return fail(1, "%v", err)
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return fail(1, "%v", err)
+	}
+	Print(map[string]any{
+		"backup": outPath,
+		"bytes":  n,
+		"sha256": hex.EncodeToString(h.Sum(nil)),
+	}, pretty)
+	return nil
+}
+
+func runPortableRestore(p *appserver.Project, a *args, pretty bool) error {
+	if err := a.need(1, "restore FILE [--owner-email EMAIL]"); err != nil {
+		return err
+	}
+	zipPath := a.pos[0]
+	if running, _ := appserver.Running(p); running {
+		return fail(1, "stop the running server before restoring (`pocketcontext-crew stop`)")
+	}
+	projectDir := filepath.Dir(p.DB)
+	if err := os.MkdirAll(projectDir, 0700); err != nil {
+		return fail(1, "%v", err)
+	}
+	if err := os.MkdirAll(p.Cache, 0700); err != nil {
+		return fail(1, "%v", err)
+	}
+	scratch, err := os.MkdirTemp(p.Cache, ".portable-restore-*")
+	if err != nil {
+		return fail(1, "%v", err)
+	}
+	defer os.RemoveAll(scratch)
+
+	ext, err := portablebackup.ExtractAndValidate(context.Background(), zipPath, scratch, portablebackup.ExtractOptions{
+		ExpectedApp: "crew",
+		MaxBytes:    portablebackup.DefaultMaxBytes,
+		ValidateDB: func(dbPath string) error {
+			return appconfig.Runtime.CheckDatabase(dbPath, dbPath)
+		},
+	})
+	if err != nil {
+		return fail(1, "%v", err)
+	}
+
+	ownerEmail := a.flags["owner-email"]
+	localMode := ownerEmail == ""
+	if localMode {
+		ownerEmail = crewpolicy.Identity.LocalAccountEmail
+	}
+	if err := crewruntime.ReconcileRestoredOwner(context.Background(), ext.DBPath, ownerEmail, localMode); err != nil {
+		return fail(1, "%v", err)
+	}
+
+	// Preserve any existing database, storage, and working copy before swapping.
+	prevDir, err := os.MkdirTemp(p.Cache, ".before-restore-")
+	if err != nil {
+		return fail(1, "%v", err)
+	}
+	if _, err := os.Stat(p.DB); err == nil {
+		if err := atomicfile.CopyFile(p.DB, filepath.Join(prevDir, filepath.Base(p.DB))); err != nil {
+			return fail(1, "preserve previous database: %v", err)
+		}
+	}
+	if _, err := os.Stat(p.LiveDir()); err == nil {
+		if err := atomicfile.RenameRetry(p.LiveDir(), filepath.Join(prevDir, "live")); err != nil {
+			return fail(1, "preserve previous working copy: %v", err)
+		}
+	}
+	storageDst := p.StorageDir()
+	if _, err := os.Stat(storageDst); err == nil {
+		if err := atomicfile.RenameRetry(storageDst, filepath.Join(prevDir, "storage")); err != nil {
+			return fail(1, "preserve previous storage: %v", err)
+		}
+	}
+
+	// Install restored SQLite database.
+	if err := atomicfile.CopyFile(ext.DBPath, p.DB); err != nil {
+		return fail(1, "install restored database: %v", err)
+	}
+	// Install restored storage/ directory if present.
+	storageSrc := filepath.Join(ext.LocalDir, "storage")
+	if st, err := os.Stat(storageSrc); err == nil && st.IsDir() {
+		if err := copyDirTree(storageSrc, storageDst); err != nil {
+			return fail(1, "install restored storage: %v", err)
+		}
+	}
+	// Install restored webhook encryption key if present.
+	keySrc := filepath.Join(ext.LocalDir, "private", "crew-webhook.key")
+	if st, err := os.Stat(keySrc); err == nil && st.Mode().IsRegular() {
+		if err := atomicfile.CopyFile(keySrc, filepath.Join(p.Cache, "crew-webhook.key")); err != nil {
+			return fail(1, "install restored webhook key: %v", err)
+		}
+		_ = os.Chmod(filepath.Join(p.Cache, "crew-webhook.key"), 0600)
+	}
+
+	Print(map[string]any{
+		"restored":    zipPath,
+		"db":          p.DB,
+		"format":      ext.Manifest.Format,
+		"app":         ext.Manifest.App,
+		"version":     ext.Manifest.Version,
+		"owner_email": ownerEmail,
+		"previous":    prevDir,
+	}, pretty)
+	return nil
+}
+
+func copyDirTree(src, dst string) error {
+	return filepath.WalkDir(src, func(cur string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, cur)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0700)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+			return err
+		}
+		return atomicfile.CopyFile(cur, target)
+	})
+}

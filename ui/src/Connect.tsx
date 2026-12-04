@@ -93,6 +93,173 @@ function ConnectedApps() {
   );
 }
 
+const CURSOR_CALLBACK_URI = "cursor://anysphere.cursor-mcp/oauth/callback";
+
+function MCPRedirectExceptions() {
+  const [settingsId, setSettingsId] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [uris, setUris] = useState<string[] | null>(null);
+  const [customInput, setCustomInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [savedNotice, setSavedNotice] = useState("");
+
+  const load = () =>
+    crewApi
+      .read("settings")
+      .then((items) => {
+        const row = items[0];
+        if (!row) return;
+        setSettingsId(String(row.id || ""));
+        setRevision(Number(row.revision || 0));
+        const raw = row.mcp_redirect_exceptions;
+        const list = Array.isArray(raw)
+          ? raw.filter((v): v is string => typeof v === "string")
+          : [];
+        setUris(list);
+        setError("");
+      })
+      .catch(() => {
+        setUris([]);
+      });
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const save = async (next: string[]) => {
+    if (!settingsId) return;
+    setBusy(true);
+    setError("");
+    setSavedNotice("");
+    try {
+      const updated = await crewApi.write(
+        "mcp.redirect_exceptions.update",
+        { mcp_redirect_exceptions: next },
+        { id: settingsId, revision },
+      );
+      setRevision(Number(updated.revision || revision + 1));
+      const raw = updated.mcp_redirect_exceptions;
+      setUris(
+        Array.isArray(raw)
+          ? raw.filter((v): v is string => typeof v === "string")
+          : next,
+      );
+      setSavedNotice(t("Saved. Changes apply to new connections right away."));
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : t("Could not update MCP client settings."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (uris === null) return null;
+  const cursorEnabled = uris.includes(CURSOR_CALLBACK_URI);
+  const customUris = uris.filter((u) => u !== CURSOR_CALLBACK_URI);
+
+  const toggleCursor = () => {
+    const next = cursorEnabled
+      ? uris.filter((u) => u !== CURSOR_CALLBACK_URI)
+      : [...uris, CURSOR_CALLBACK_URI];
+    void save(next);
+  };
+
+  const addCustom = () => {
+    const trimmed = customInput.trim();
+    if (!trimmed) return;
+    if (uris.includes(trimmed)) {
+      setCustomInput("");
+      return;
+    }
+    void save([...uris, trimmed]).then(() => setCustomInput(""));
+  };
+
+  const removeUri = (target: string) => {
+    void save(uris.filter((u) => u !== target));
+  };
+
+  return (
+    <section
+      className="crew-connected-apps"
+      aria-label={t("Native desktop clients")}
+    >
+      <h2>{t("Native desktop clients")}</h2>
+      <p>
+        {t(
+          "Some desktop apps use a private callback URI instead of localhost or HTTPS. Turn on only the clients you use.",
+        )}
+      </p>
+      <label
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "0.5rem",
+          margin: "0.75rem 0",
+          cursor: busy ? "wait" : "pointer",
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={cursorEnabled}
+          disabled={busy}
+          onChange={toggleCursor}
+        />
+        <span>{t("Allow Cursor desktop")}</span>
+      </label>
+      <details>
+        <summary>{t("Custom callback URIs")}</summary>
+        <div
+          style={{
+            display: "flex",
+            gap: "0.5rem",
+            marginTop: "0.5rem",
+            flexWrap: "wrap",
+          }}
+        >
+          <input
+            type="text"
+            value={customInput}
+            disabled={busy}
+            placeholder="client://host/oauth/callback"
+            aria-label={t("Custom callback URI")}
+            onChange={(e) => setCustomInput(e.target.value)}
+            style={{ flex: "1 1 220px" }}
+          />
+          <button
+            type="button"
+            disabled={busy || !customInput.trim()}
+            onClick={addCustom}
+          >
+            {t("Add")}
+          </button>
+        </div>
+        {customUris.length > 0 && (
+          <ul>
+            {customUris.map((uri) => (
+              <li key={uri}>
+                <code>{uri}</code>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => removeUri(uri)}
+                >
+                  {t("Remove")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+      {error && <p role="alert">{error}</p>}
+      {savedNotice && <p role="status">{savedNotice}</p>}
+    </section>
+  );
+}
+
 function RemoteSteps({
   url,
   copyEndpoint,
@@ -133,6 +300,7 @@ function RemoteSteps({
         </li>
       </ol>
       <ConnectedApps />
+      <MCPRedirectExceptions />
     </>
   );
 }

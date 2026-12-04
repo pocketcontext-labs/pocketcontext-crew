@@ -30,6 +30,7 @@ const ACTIONS = [
   "upload_link.revoke",
   "storage.update",
   "settings.update",
+  "mcp.redirect_exceptions.update",
 ];
 const TEXT_FIELDS = {
   task: ["description", "draft"],
@@ -123,6 +124,16 @@ function storedHelp(s) {
   if (!raw || raw === "null") return [];
   try {
     return JSON.parse(raw);
+  } catch (_) {
+    return [];
+  }
+}
+function storedMCPRedirectExceptions(s) {
+  const raw = s.getString("mcp_redirect_exceptions");
+  if (!raw || raw === "null") return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch (_) {
     return [];
   }
@@ -808,6 +819,29 @@ function handle(app, e, b, actor, isAgent, files, h) {
       s.set("revision", s.getInt("revision") + 1);
       app.save(s);
       audit(app, s.id, b.action, ctx, changes);
+      return exported(s, app);
+    });
+  }
+  if (b.action === "mcp.redirect_exceptions.update") {
+    // Owner-browser-only (write() refuses work clients before this point).
+    only(d, ["mcp_redirect_exceptions"]);
+    if (!("mcp_redirect_exceptions" in d))
+      bad("Send mcp_redirect_exceptions (an array of exact private callback URIs)");
+    const checked = $pocketcontext.validateMCPRedirectExceptions(
+      d.mcp_redirect_exceptions,
+    );
+    if (checked && checked.error) bad(String(checked.error));
+    const next = (checked && checked.redirects) || [];
+    const s = get(app, "crew_settings", b.id);
+    return webhooks.idempotent(app, b, () => {
+      check(s, b);
+      const old = storedMCPRedirectExceptions(s);
+      s.set("mcp_redirect_exceptions", next);
+      s.set("revision", s.getInt("revision") + 1);
+      app.save(s);
+      audit(app, s.id, b.action, ctx, {
+        mcp_redirect_exceptions: { old_count: old.length, new_count: next.length },
+      });
       return exported(s, app);
     });
   }

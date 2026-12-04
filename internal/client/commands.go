@@ -201,6 +201,8 @@ parsed:
 		"name":           {nil, nil},
 		"manual":         {{"out"}, nil},
 		"upgrade-check":  {{"from"}, {"inventory"}},
+		"backup":         {{"out"}, nil},
+		"restore":        {{"owner-email"}, nil},
 		"profile":        {{"name", "binary", "skill-dir", "agent"}, nil},
 		"password":       {nil, {"password-stdin"}},
 		"skill":          {{"agent", "dir"}, nil},
@@ -293,6 +295,10 @@ parsed:
 	switch command {
 	case "upgrade-check":
 		return runUpgradeCheck(p, a, pretty)
+	case "backup":
+		return runPortableBackup(p, a, pretty)
+	case "restore":
+		return runPortableRestore(p, a, pretty)
 	case "serve":
 		if err := validateHTTPSArgs(a); err != nil {
 			return err
@@ -430,7 +436,7 @@ parsed:
 }
 
 // localOnly are the server and project commands that need the local database.
-var localOnly = map[string]bool{"upgrade-check": true, "serve": true, "start": true, "ensure-running": true, "stop": true, "flush": true,
+var localOnly = map[string]bool{"upgrade-check": true, "backup": true, "restore": true, "serve": true, "start": true, "ensure-running": true, "stop": true, "flush": true,
 	"recover": true, "init": true, "name": true, "password": true, "login-code": true}
 
 // runRemote runs a command against a forwarded server. It never resolves a

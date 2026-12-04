@@ -169,6 +169,23 @@ const de: Record<string, string> = {
     "Der Sitzungs-Prompt für {name} konnte nicht vorbereitet werden. Prüfe deine Verbindung und versuche es noch einmal.",
   View: "Ansehen",
   "sheet|Done": "Fertig",
+  // Portable backup & native desktop MCP clients
+  "Saved. Changes apply to new connections right away.":
+    "Gespeichert. Änderungen gelten sofort für neue Verbindungen.",
+  "Could not update MCP client settings.":
+    "MCP-Client-Einstellungen konnten nicht aktualisiert werden.",
+  "Native desktop clients": "Native Desktop-Clients",
+  "Some desktop apps use a private callback URI instead of localhost or HTTPS. Turn on only the clients you use.":
+    "Manche Desktop-Apps nutzen eine private Callback-URI statt localhost oder HTTPS. Aktiviere nur Clients, die du nutzt.",
+  "Allow Cursor desktop": "Cursor Desktop erlauben",
+  "Custom callback URIs": "Eigene Callback-URIs",
+  "Custom callback URI": "Eigene Callback-URI",
+  Add: "Hinzufügen",
+  Backup: "Sicherung",
+  "Downloaded {name}": "{name} heruntergeladen",
+  "Could not download backup.": "Sicherung konnte nicht heruntergeladen werden.",
+  "Preparing backup…": "Sicherung wird vorbereitet…",
+  "Download portable backup (.zip)": "Portable Sicherung herunterladen (.zip)",
 };
 
 export default de;
