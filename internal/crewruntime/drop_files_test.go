@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net/http/httptest"
 	"os"
@@ -275,5 +276,50 @@ func TestTrialNoteAndAttachmentPromoteToPaidReplica(t *testing.T) {
 	}
 	if _, err := a.app.FindRecordById("crew_notes", note["id"].(string)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPrepareTrialAttachmentsParallelAndDeduplicates(t *testing.T) {
+	a := newTestApp(t)
+	t.Setenv("CREW_DROP_APP_ID", "d-0123456789abcde")
+	for _, key := range []string{"CREW_DROP_BUCKET", "CREW_DROP_FILE_REPLICA", "AWS_ENDPOINT_URL_S3", "AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE"} {
+		t.Setenv(key, "")
+	}
+	if err := PrepareTrialAttachments(t.Context(), a.app); err != nil {
+		t.Fatal(err)
+	}
+	bucket := crewWrite(t, a, true, "bucket.create", "", 0, map[string]any{"name": "Batch"}, 200)
+	dupData := []byte("shared duplicate payload")
+	var files []any
+	for i := range 12 {
+		payload := []byte(fmt.Sprintf("unique attachment %d", i))
+		if i%3 == 0 {
+			payload = dupData
+		}
+		files = append(files, map[string]any{
+			"name":           fmt.Sprintf("f-%d.txt", i),
+			"content_base64": base64.StdEncoding.EncodeToString(payload),
+		})
+	}
+	crewWrite(t, a, true, "note.create", "", 0, map[string]any{"bucket": bucket["id"], "title": "Many files", "files": files}, 200)
+	root := t.TempDir()
+	t.Setenv("CREW_DROP_FILE_REPLICA", root)
+	if err := PrepareTrialAttachments(t.Context(), a.app); err != nil {
+		t.Fatal(err)
+	}
+	var remaining int
+	if err := a.app.DB().NewQuery("SELECT count(*) FROM _crew_drop_pending_files").Row(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 {
+		t.Fatalf("remaining pending files = %d, want 0", remaining)
+	}
+	entries, err := os.ReadDir(filepath.Join(root, "d-0123456789abcde", "files"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 12 files: 4 duplicates (i=0,3,6,9) + 8 unique = 9 distinct SHA-256 objects.
+	if len(entries) != 9 {
+		t.Fatalf("uploaded object count = %d, want 9", len(entries))
 	}
 }

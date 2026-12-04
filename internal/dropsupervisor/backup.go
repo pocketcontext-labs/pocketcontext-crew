@@ -86,7 +86,7 @@ func (s *service) backupHook(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.URL.Path == "/control/restore-status" {
 			if !ready {
-				http.Error(w, "backend restarting", 503)
+				respond(w, 202, map[string]string{"state": "starting"})
 				return
 			}
 			http.NotFound(w, r)

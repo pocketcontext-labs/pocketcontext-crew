@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -182,43 +183,126 @@ func PrepareTrialAttachments(ctx context.Context, app core.App) error {
 	if objects == nil {
 		return errors.New("attachment replica is unavailable")
 	}
+	const promoteBatchSize = 64
+	const promoteWorkers = 10
+	if prep, ok := objects.(interface{ Prepare(context.Context) error }); ok {
+		if err := prep.Prepare(ctx); err != nil {
+			return err
+		}
+	}
+	var root *os.Root
+	defer func() {
+		if root != nil {
+			_ = root.Close()
+		}
+	}()
+	uploaded := make(map[string]struct{})
 	for {
 		var ids []string
-		if err := app.DB().NewQuery("SELECT id FROM _crew_drop_pending_files ORDER BY id LIMIT 32").Column(&ids); err != nil {
+		if err := app.DB().NewQuery("SELECT id FROM _crew_drop_pending_files ORDER BY id LIMIT {:limit}").Bind(dbx.Params{"limit": promoteBatchSize}).Column(&ids); err != nil {
 			return err
 		}
 		if len(ids) == 0 {
 			return nil
 		}
+		if root == nil {
+			var err error
+			root, err = os.OpenRoot(filepath.Join(app.DataDir(), "storage"))
+			if err != nil {
+				return err
+			}
+		}
+		type item struct {
+			id         string
+			relPath    string
+			size       int64
+			hash       string
+			needUpload bool
+		}
+		batch := make([]item, 0, len(ids))
+		batchHashes := make(map[string]struct{}, len(ids))
 		for _, id := range ids {
 			record, err := app.FindRecordById("crew_attachments", id)
 			if err != nil {
 				return err
 			}
-			if err := promoteTrialAttachment(ctx, app, objects, record); err != nil {
-				return fmt.Errorf("replicate trial attachment %s: %w", id, err)
+			hash := record.GetString("sha256")
+			_, seenPrev := uploaded[hash]
+			_, seenNow := batchHashes[hash]
+			needUpload := !seenPrev && !seenNow
+			batchHashes[hash] = struct{}{}
+			batch = append(batch, item{
+				id:         id,
+				relPath:    filepath.Join(record.BaseFilesPath(), record.GetString("file")),
+				size:       record.GetInt64("size"),
+				hash:       hash,
+				needUpload: needUpload,
+			})
+		}
+
+		workers := min(promoteWorkers, len(batch))
+		workCtx, cancel := context.WithCancel(ctx)
+		jobs := make(chan item, len(batch))
+		for _, it := range batch {
+			jobs <- it
+		}
+		close(jobs)
+
+		var (
+			wg       sync.WaitGroup
+			errOnce  sync.Once
+			firstErr error
+		)
+		for range workers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for it := range jobs {
+					if workCtx.Err() != nil {
+						return
+					}
+					if err := promoteTrialFile(workCtx, root, objects, it.relPath, it.hash, it.size, it.needUpload); err != nil {
+						errOnce.Do(func() {
+							firstErr = fmt.Errorf("replicate trial attachment %s: %w", it.id, err)
+							cancel()
+						})
+						return
+					}
+				}
+			}()
+		}
+		wg.Wait()
+		cancel()
+		if firstErr != nil {
+			return firstErr
+		}
+		for hash := range batchHashes {
+			uploaded[hash] = struct{}{}
+		}
+		if err := app.RunInTransaction(func(tx core.App) error {
+			for _, id := range ids {
+				if _, err := tx.DB().NewQuery("DELETE FROM _crew_drop_pending_files WHERE id={:id}").Bind(dbx.Params{"id": id}).Execute(); err != nil {
+					return err
+				}
 			}
-			if _, err := app.DB().NewQuery("DELETE FROM _crew_drop_pending_files WHERE id={:id}").Bind(dbx.Params{"id": id}).Execute(); err != nil {
-				return err
-			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 }
 
-func promoteTrialAttachment(ctx context.Context, app core.App, objects dropfiles.Objects, record *core.Record) error {
-	root, err := os.OpenRoot(filepath.Join(app.DataDir(), "storage"))
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	f, err := root.Open(filepath.Join(record.BaseFilesPath(), record.GetString("file")))
+func promoteTrialFile(ctx context.Context, root *os.Root, objects dropfiles.Objects, relPath, hash string, size int64, needUpload bool) error {
+	f, err := root.Open(relPath)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	size, hash := record.GetInt64("size"), record.GetString("sha256")
 	if err := dropfiles.Verify(io.Discard, f, hash, size); err != nil {
 		return err
+	}
+	if !needUpload {
+		return nil
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err

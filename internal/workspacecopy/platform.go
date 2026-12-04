@@ -15,7 +15,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/pocketcontext-labs/pocketcontext-core/portablebackup"
 	"github.com/pocketcontext-labs/pocketcontext-crew/internal/buildinfo"
@@ -327,17 +329,8 @@ func (p Platform) stagePortableV1(ctx context.Context, dir, input, job string, m
 		if err != nil {
 			return err
 		}
-		for _, f := range files {
-			srcPath := filepath.Join(extracted.LocalDir, "storage", collection, filepath.FromSlash(f.Path))
-			srcFile, err := os.Open(srcPath)
-			if err != nil {
-				return fmt.Errorf("missing attachment %s in archive: %w", f.Path, err)
-			}
-			verifyErr := verifiedFile(io.Discard, srcFile, f.Size, f.SHA256)
-			srcFile.Close()
-			if verifyErr != nil {
-				return fmt.Errorf("attachment %s failed verification: %w", f.Path, verifyErr)
-			}
+		if err := verifyStagedAttachments(ctx, filepath.Join(extracted.LocalDir, "storage", collection), files); err != nil {
+			return err
 		}
 	}
 
@@ -695,4 +688,54 @@ func (p Platform) Applied(ctx context.Context, job string) (bool, error) {
 	}
 	err = db.QueryRowContext(ctx, "SELECT count(*) FROM _crew_drop_restore_receipts WHERE job=?", job).Scan(&n)
 	return n != 0, err
+}
+
+func verifyStagedAttachments(ctx context.Context, baseDir string, files []File) error {
+	if len(files) == 0 {
+		return nil
+	}
+	workers := min(max(runtime.NumCPU(), 1), 4, len(files))
+	workCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	jobs := make(chan File, len(files))
+	for _, f := range files {
+		jobs <- f
+	}
+	close(jobs)
+	var (
+		wg       sync.WaitGroup
+		errOnce  sync.Once
+		firstErr error
+	)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for f := range jobs {
+				if workCtx.Err() != nil {
+					return
+				}
+				srcPath := filepath.Join(baseDir, filepath.FromSlash(f.Path))
+				srcFile, err := os.Open(srcPath)
+				if err != nil {
+					errOnce.Do(func() {
+						firstErr = fmt.Errorf("missing attachment %s in archive: %w", f.Path, err)
+						cancel()
+					})
+					return
+				}
+				verifyErr := verifiedFile(io.Discard, srcFile, f.Size, f.SHA256)
+				srcFile.Close()
+				if verifyErr != nil {
+					errOnce.Do(func() {
+						firstErr = fmt.Errorf("attachment %s failed verification: %w", f.Path, verifyErr)
+						cancel()
+					})
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	return firstErr
 }
