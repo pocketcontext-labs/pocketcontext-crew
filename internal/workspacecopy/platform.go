@@ -368,13 +368,35 @@ func (p Platform) stagePortableV1(ctx context.Context, dir, input, job string, m
 		}
 	}
 
-	// Clear stale cross-app workspace copy metadata (other app's S3 chunks are unreachable).
+	// Clear stale cross-app workspace copy metadata (other app's S3 chunks are unreachable)
+	// and pause webhooks so a restored copy on a different app never fires live webhooks.
 	if priorAppID != p.AppID {
 		if hasCopies, err := tableExists(ctx, tx, "_drop_workspace_copies"); err == nil && hasCopies {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM _drop_workspace_copies"); err != nil {
 				return err
 			}
 		}
+		if hasRouting, err := tableExists(ctx, tx, "crew_webhook_routing"); err == nil && hasRouting {
+			if _, err := tx.ExecContext(ctx, "UPDATE crew_webhook_routing SET paused = 1, revision = revision + 1"); err != nil {
+				return err
+			}
+		}
+		if hasConfigs, err := tableExists(ctx, tx, "crew_webhook_configs"); err == nil && hasConfigs {
+			if _, err := tx.ExecContext(ctx, "UPDATE crew_webhook_configs SET enabled = 0, revision = revision + 1"); err != nil {
+				return err
+			}
+		}
+		if hasDeliveries, err := tableExists(ctx, tx, "crew_webhook_deliveries"); err == nil && hasDeliveries {
+			if _, err := tx.ExecContext(ctx, "UPDATE crew_webhook_deliveries SET state = 'cancelled', last_error = 'restored_instance', revision = revision + 1 WHERE state IN ('pending','in_flight')"); err != nil {
+				return err
+			}
+		}
+	}
+
+	// Portable backups exclude the pre-0.2 local legacy-knowledge rollback directory,
+	// so drop any stale _crew_legacy_archive anchor that would otherwise block boot.
+	if _, err := tx.ExecContext(ctx, "DROP TABLE IF EXISTS _crew_legacy_archive"); err != nil {
+		return err
 	}
 
 	if hasUploadLinks, err := tableExists(ctx, tx, "crew_upload_links"); err == nil && hasUploadLinks {

@@ -182,6 +182,16 @@ func TestPlatformPortableBackupAndExternalImport(t *testing.T) {
 	}{
 		{id: "attsh0000000001", file: "doc.txt", data: shFileBytes},
 	})
+	// Simulate an upgraded pre-0.2 workspace carrying a _crew_legacy_archive anchor.
+	shDB, err := openCopy(shLive, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := shDB.Exec("CREATE TABLE _crew_legacy_archive (id INTEGER PRIMARY KEY CHECK(id=1), archive TEXT NOT NULL, manifest_sha256 TEXT NOT NULL); INSERT INTO _crew_legacy_archive VALUES (1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')"); err != nil {
+		shDB.Close()
+		t.Fatal(err)
+	}
+	shDB.Close()
 	shAttach := filepath.Join(shProj, "storage", "colattach000001", "attsh0000000001", "doc.txt")
 	if err := os.MkdirAll(filepath.Dir(shAttach), 0700); err != nil {
 		t.Fatal(err)
@@ -252,6 +262,10 @@ func TestPlatformPortableBackupAndExternalImport(t *testing.T) {
 	}
 	if err := db.QueryRow("SELECT count(*) FROM crew_upload_links").Scan(&uploadLinks); err != nil || uploadLinks != 0 {
 		t.Fatalf("uploadLinks = %d, err = %v", uploadLinks, err)
+	}
+	var legacyTable int
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='_crew_legacy_archive'").Scan(&legacyTable); err != nil || legacyTable != 0 {
+		t.Fatalf("expected _crew_legacy_archive to be dropped on portable restore, got count=%d err=%v", legacyTable, err)
 	}
 	if err := db.QueryRow("SELECT id FROM _crew_drop_pending_files").Scan(&pendingID); err != nil || pendingID != "attsh0000000001" {
 		t.Fatalf("pending file = %q, err = %v", pendingID, err)
