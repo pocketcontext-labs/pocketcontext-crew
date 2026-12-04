@@ -224,6 +224,42 @@ export const crewApi = {
       },
     });
   },
+  async downloadPortableBackup(): Promise<string> {
+    const token = pb.authStore.token;
+    const response = await fetch("/api/crew/portable-backup", {
+      method: "GET",
+      cache: "no-store",
+      headers: token ? { Authorization: token } : {},
+    });
+    if (!response.ok) {
+      let message = "Could not download backup.";
+      try {
+        const body = (await response.json()) as { message?: unknown };
+        if (typeof body?.message === "string" && body.message.trim()) {
+          message = body.message;
+        }
+      } catch {
+        // Keep fallback message.
+      }
+      throw new Error(message);
+    }
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match?.[1] || "crew-backup.zip";
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    try {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    return filename;
+  },
 };
 function parseSession(
   session: Partial<AgentSession> | undefined,

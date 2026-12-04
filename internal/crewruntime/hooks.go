@@ -37,6 +37,7 @@ func Hooks() appserver.Hooks {
 			if err := configureDropFiles(app); err != nil {
 				return err
 			}
+			app.Store().Set(portableBackupProjectStore, p)
 			configureWebhookRuntime(app, p, opts.HTTPSDomain)
 			endpoint := ""
 			switch os.Getenv("POCKETCONTEXT_CREW_DEV_WEBHOOK_SIMULATOR") {
@@ -63,11 +64,15 @@ func Hooks() appserver.Hooks {
 			if err := versionRoute(e); err != nil {
 				return err
 			}
+			if err := registerPortableBackupRoute(e); err != nil {
+				return err
+			}
 			return readerIcons(e)
 		},
-		Background:      func(ctx context.Context, app core.App) { newWebhookDispatcher(app).run(ctx) },
-		OnHostedRestore: restoreWebhookState,
-		Bindings:        func(*goja.Runtime) map[string]any { return hookBindings() },
+		Background:            func(ctx context.Context, app core.App) { newWebhookDispatcher(app).run(ctx) },
+		OnHostedRestore:       restoreWebhookState,
+		MCPRedirectExceptions: mcpRedirectExceptions,
+		Bindings:              func(*goja.Runtime) map[string]any { return hookBindings() },
 	}
 }
 
@@ -110,6 +115,7 @@ func hookBindings() map[string]any {
 		"crewUploadLinkFiles": func(e *core.RequestEvent) (map[string]any, error) {
 			return prepareDropUpload(e, crewUploadLinkFiles(e))
 		},
+		"validateMCPRedirectExceptions": validateMCPRedirectExceptions,
 	}
 }
 

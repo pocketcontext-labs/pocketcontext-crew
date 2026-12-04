@@ -3,7 +3,7 @@ import { agentTapSettingsHash } from "./itemLink";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { languages, t, useLanguage, setLanguage, type Language } from "./i18n";
 import { localIdentity, pb } from "./api";
-import { val, type Row, type ServerVersion } from "./crewApi";
+import { crewApi, val, type Row, type ServerVersion } from "./crewApi";
 import {
   agentActions,
   allAgentsAction,
@@ -50,6 +50,8 @@ export default function Settings({
   const [savingLine, setSavingLine] = useState(false);
   const lineColorInput = useRef<HTMLInputElement>(null);
   const [toast, setToast] = useState(0);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMessage, setBackupMessage] = useState("");
   const tapHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (location.hash === agentTapSettingsHash) tapHeading.current?.focus();
@@ -298,6 +300,46 @@ export default function Settings({
       </section>
 
       {serverVersion?.workspaceCopies && <WorkspaceCopies />}
+
+      <section aria-labelledby="crew-settings-backup">
+        <h2 id="crew-settings-backup">{t("Backup")}</h2>
+        <ul className="crew-settings-group">
+          <li>
+            <button
+              type="button"
+              className="crew-settings-row"
+              disabled={backupBusy}
+              onClick={() => {
+                setError("");
+                setBackupMessage("");
+                setBackupBusy(true);
+                crewApi
+                  .downloadPortableBackup()
+                  .then((name) => {
+                    setBackupMessage(
+                      t("Downloaded {name}", { name }),
+                    );
+                  })
+                  .catch((err) => {
+                    setError(
+                      err instanceof Error && err.message
+                        ? err.message
+                        : t("Could not download backup."),
+                    );
+                  })
+                  .finally(() => setBackupBusy(false));
+              }}
+            >
+              <span className="crew-settings-label">
+                {backupBusy
+                  ? t("Preparing backup…")
+                  : t("Download portable backup (.zip)")}
+              </span>
+            </button>
+          </li>
+        </ul>
+        {backupMessage && <p role="status">{backupMessage}</p>}
+      </section>
       <section aria-labelledby="crew-settings-about">
         <h2 id="crew-settings-about">{t("About")}</h2>
         <ul className="crew-settings-group">

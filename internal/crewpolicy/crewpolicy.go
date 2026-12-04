@@ -103,7 +103,7 @@ func Policy() appserver.Policy {
 		PublicRoute: func(core.App) func(method, path string) bool { return PublicRoute },
 		Maintenance: maintenance.Policy{
 			ReadPosts: map[string]bool{"/api/crew/read": true, "/api/crew/search": true, "/api/crew/query": true, "/api/crew/attachment-read": true, "/api/files/token": true},
-			ReadGets:  map[string]bool{"/api/crew/schema": true, "/api/crew/attachment": true},
+			ReadGets:  map[string]bool{"/api/crew/schema": true, "/api/crew/attachment": true, "/api/crew/portable-backup": true},
 		},
 		Observe:         Observe,
 		OAuthScope:      OAuthScope,
@@ -191,7 +191,7 @@ func PublicRoute(method, p string) bool {
 	}
 	// /api/crew/attachment checks the sign-in itself (auth header or a
 	// short-lived file token from /api/files/token).
-	if read && (p == "/api/realtime" || p == "/api/crew/schema" || p == "/api/crew/attachment" || p == "/api/crew/artifact-links") {
+	if read && (p == "/api/realtime" || p == "/api/crew/schema" || p == "/api/crew/attachment" || p == "/api/crew/artifact-links" || p == "/api/crew/portable-backup") {
 		return true
 	}
 	// Published artifact pages and their images: token-scoped, read-only and

@@ -57,7 +57,7 @@ const task = (
   assigned_agent: assigned,
   labels: [],
   links: [],
-  updated: "2026-11-17 10:00:00.000Z",
+  updated: new Date().toISOString().replace("T", " "),
 });
 const note = (
   id: string,
