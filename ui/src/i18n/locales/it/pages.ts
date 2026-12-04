@@ -179,6 +179,8 @@ const it: Record<string, string> = {
   "Log in to Crew": "Accedi a Crew",
   Password: "Password",
   "Sign in": "Accedi",
+  "Sign in with Drop": "Accedi con Drop",
+  "Or sign in by email": "Oppure accedi via email",
   "Use the password you chose with {init}, or run {open} to sign in with a single-use link.":
     "Usa la password scelta con {init}, oppure esegui {open} per accedere con un link monouso.",
   "Continue to Crew": "Continua su Crew",

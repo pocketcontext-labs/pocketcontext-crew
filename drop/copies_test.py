@@ -101,16 +101,29 @@ def run(binary, tmp):
         status, archive, _ = platform(g, "backup")
         require(status == 200, "platform backup failed")
         with zipfile.ZipFile(io.BytesIO(archive)) as z:
-            content = tmp / "portable-content.db"
-            content.write_bytes(z.read("content.db"))
+            manifest = json.loads(z.read("manifest.json"))
+            require(manifest.get("format") == "drop-backup/v1" and manifest.get("app") == "crew", f"unexpected portable manifest: {manifest!r}")
+            content = tmp / "portable-data.db"
+            content.write_bytes(z.read("local/data.db"))
             with sqlite3.connect(content) as db:
-                tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema")}
-                require({"users","_superusers","_otps","crew_upload_links","crew_webhook_configs"}.isdisjoint(tables), "portable archive contains credentials")
+                require(db.execute("PRAGMA integrity_check").fetchone() == ("ok",), "portable data.db failed integrity check")
+                tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+                require({"users", "crew_tasks", "crew_attachments"}.issubset(tables), f"portable archive missing Crew tables: {tables!r}")
+        # Owner-authenticated browser download route produces the same portable ZIP format.
+        browser_zip = request(g, "GET", "/api/crew/portable-backup", token)
+        with zipfile.ZipFile(io.BytesIO(browser_zip)) as z:
+            manifest = json.loads(z.read("manifest.json"))
+            require(manifest.get("format") == "drop-backup/v1" and manifest.get("app") == "crew", f"unexpected browser portable manifest: {manifest!r}")
+            require("local/data.db" in z.namelist(), "browser portable backup missing local/data.db")
     target_id = "d-000000000000002"
+    wrong_app_buf = io.BytesIO()
+    with zipfile.ZipFile(wrong_app_buf, "w") as z:
+        z.writestr("manifest.json", json.dumps({"format": "drop-backup/v1", "app": "atlas", "created_at": "2026-01-01T00:00:00Z"}))
+        z.writestr("local/data.db", b"not-crew")
     with Guest(binary, tmp, tmp/"clone", None, CREW_DROP_APP_ID=target_id, CREW_DROP_BOOTSTRAP="1", **env) as g:
         g.public_ok()
-        job = {"X-Drop-Job": "copy-rehearsal", "X-Drop-Source-App": APP}
-        require(platform(g, "restore", archive, **(job | {"X-Drop-Source-App": target_id}))[0] == 422, "incorrect backup origin accepted")
+        job = {"X-Drop-Job": "copy-rehearsal", "X-Drop-Source-App": "d-external0000000"}
+        require(platform(g, "restore", wrong_app_buf.getvalue(), **job)[0] == 422, "wrong-app portable archive accepted")
         require(platform(g, "restore", archive, **job)[0] == 202, "failed to stage platform restore")
         g.until(lambda: platform(g, "restore-status", **job)[0] == 200, "platform restore applied")
         require(platform(g, "restore", archive, **job)[0] == 200, "replayed restore was not idempotent")

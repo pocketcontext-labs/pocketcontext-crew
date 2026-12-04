@@ -47,7 +47,13 @@ func requestedArchiveLimit(r *http.Request) int64 {
 func (s *service) backupHook(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	root := filepath.Join(s.root, "crew")
-	p := workspacecopy.Platform{Root: root, Live: filepath.Join(root, "private", "live", "data.db"), Project: filepath.Join(root, "project", "crew.db"), AppID: s.app}
+	p := workspacecopy.Platform{
+		Root:       root,
+		Live:       filepath.Join(root, "private", "live", "data.db"),
+		Project:    filepath.Join(root, "project", "crew.db"),
+		AppID:      s.app,
+		OwnerEmail: os.Getenv("DROP_OWNER_EMAIL"),
+	}
 	ctx := r.Context()
 	job := r.Header.Get("X-Drop-Job")
 	s.mu.Lock()
@@ -134,7 +140,7 @@ func (s *service) backupHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	source := r.Header.Get("X-Drop-Source-App")
-	if !appID.MatchString(source) {
+	if source != "external" && !appID.MatchString(source) {
 		http.Error(w, "invalid source app", 400)
 		return
 	}

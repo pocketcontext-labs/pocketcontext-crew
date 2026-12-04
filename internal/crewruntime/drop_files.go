@@ -14,6 +14,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/filesystem"
+	"github.com/pocketcontext-labs/pocketcontext-core/portablebackup"
 	"github.com/pocketcontext-labs/pocketcontext-crew/internal/dropfiles"
 	"golang.org/x/sync/singleflight"
 )
@@ -64,6 +65,9 @@ func prepareDropUpload(e *core.RequestEvent, result map[string]any) (map[string]
 func bindDropFiles(app core.App, objects dropfiles.Objects) {
 	store := &dropAttachmentStore{objects: objects}
 	app.Store().Set(dropFileStore, store)
+	SetPortableBackupExtraAttachments(app, func(ctx context.Context, app core.App, _, projectDir string) ([]portablebackup.ExtraFile, func(), error) {
+		return collectRemoteAttachmentsForBackup(ctx, app, objects, projectDir)
+	})
 	// All supported file-carrying routes eventually create one crew_attachments
 	// record per original. This hook runs after validation, before the DB insert.
 	app.OnRecordCreateExecute("crew_attachments").BindFunc(func(e *core.RecordEvent) error {
@@ -222,4 +226,81 @@ func promoteTrialAttachment(ctx context.Context, app core.App, objects dropfiles
 	upload, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	return objects.Put(upload, hash, size, f)
+}
+
+// collectRemoteAttachmentsForBackup downloads any crew_attachments originals
+// that exist only in Drop S3 (not yet cached under projectDir/storage) into a
+// temporary directory so portablebackup.Create embeds every attachment.
+func collectRemoteAttachmentsForBackup(ctx context.Context, app core.App, objects dropfiles.Objects, projectDir string) ([]portablebackup.ExtraFile, func(), error) {
+	if objects == nil {
+		return nil, nil, nil
+	}
+	col, err := app.FindCollectionByNameOrId("crew_attachments")
+	if err != nil {
+		return nil, nil, nil
+	}
+	records, err := app.FindAllRecords(col)
+	if err != nil {
+		return nil, nil, err
+	}
+	var tmpDir string
+	cleanup := func() {
+		if tmpDir != "" {
+			_ = os.RemoveAll(tmpDir)
+		}
+	}
+	var extra []portablebackup.ExtraFile
+	for _, rec := range records {
+		id := rec.Id
+		name := rec.GetString("file")
+		digest := rec.GetString("sha256")
+		size := rec.GetInt64("size")
+		if id == "" || name == "" || digest == "" || size < 0 {
+			continue
+		}
+		rel := filepath.ToSlash(filepath.Join("storage", col.Id, id, name))
+		localPath := filepath.Join(projectDir, filepath.FromSlash(rel))
+		if local, err := os.Open(localPath); err == nil {
+			verifyErr := dropfiles.Verify(io.Discard, local, digest, size)
+			_ = local.Close()
+			if verifyErr == nil {
+				continue
+			}
+			// Corrupt local cache will collide if walked; remove before hydrating from S3.
+			_ = os.Remove(localPath)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			cleanup()
+			return nil, nil, err
+		}
+		if tmpDir == "" {
+			tmpDir, err = os.MkdirTemp("", "crew-portable-s3-*")
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+		remote, err := objects.Get(ctx, digest)
+		if err != nil {
+			cleanup()
+			return nil, nil, fmt.Errorf("fetch attachment %s: %w", id, err)
+		}
+		dst := filepath.Join(tmpDir, id+"-"+name)
+		f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			_ = remote.Close()
+			cleanup()
+			return nil, nil, err
+		}
+		verifyErr := dropfiles.Verify(f, remote, digest, size)
+		closeErr := errors.Join(remote.Close(), f.Close())
+		if verifyErr != nil || closeErr != nil {
+			cleanup()
+			return nil, nil, fmt.Errorf("verify attachment %s: %w", id, errors.Join(verifyErr, closeErr))
+		}
+		extra = append(extra, portablebackup.ExtraFile{
+			ZipPath:    rel,
+			SourcePath: dst,
+			StoreOnly:  true,
+		})
+	}
+	return extra, cleanup, nil
 }
