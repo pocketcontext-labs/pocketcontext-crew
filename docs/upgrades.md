@@ -1,5 +1,11 @@
 # Crew upgrades and rollback
 
+## Crew 0.45.4 (or 0.45.4-drop.17) to 0.46.0
+
+Back up the complete project before upgrading (including the private webhook key when webhooks are configured). Migration `1803000000_crew_mcp_redirects.js` adds `mcp_redirect_exceptions` to `crew_settings`; existing installations default to an empty exception list. Replace the binary or container image (`CREW_REPLACE_VERSION=0.45.4` for the installer) and upgrade paired clients to `0.46.0`. Older binaries refuse the migrated database; rollback restores the complete pre-upgrade backup with its matching `0.45.4` binary or image.
+
+On PocketContext Drop, existing workspaces running `0.45.4-drop.*` upgrade in place to `0.46.0` from the official catalog with the same ports, hooks and managed services.
+
 ## Crew 0.45.3 to 0.45.4
 
 Follow the usual backup and binary replacement steps and reload the reader. This reader update requires no migration.
