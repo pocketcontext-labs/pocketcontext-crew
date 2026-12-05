@@ -4,6 +4,7 @@ import gzip
 import io
 import json
 from pathlib import Path
+import struct
 import sys
 import tarfile
 import tempfile
@@ -14,6 +15,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import release  # noqa: E402
 
 VERSION, COMMIT = "1.2.3", "a" * 40
+
+
+def fake_static_elf64(dynamic=False):
+    header = bytearray(64)
+    header[0:6] = b"\x7fELF\x02\x01"
+    struct.pack_into("<H", header, 18, 62)   # x86-64
+    struct.pack_into("<Q", header, 32, 64)   # e_phoff
+    struct.pack_into("<HH", header, 54, 56, 1)  # e_phentsize, e_phnum
+    phdr = bytearray(56)
+    struct.pack_into("<I", phdr, 0, 2 if dynamic else 1)  # PT_DYNAMIC vs PT_LOAD
+    return bytes(header + phdr)
 
 
 def fake_archive(directory, target):
@@ -34,6 +46,23 @@ def fake_archive(directory, target):
     (directory / f"{target}.json").write_text(json.dumps(manifest))
 
 
+def fake_drop_artifact(directory, dynamic=False):
+    binary = directory / release.DROP_BINARY
+    binary.write_bytes(fake_static_elf64(dynamic=dynamic))
+    notices = directory / release.DROP_NOTICES
+    notices.write_text("Drop third-party notices including Litestream\n", encoding="utf-8")
+    manifest = {
+        "version": VERSION,
+        "commit": COMMIT,
+        "platform": release.DROP_PLATFORM,
+        "binary": release.DROP_BINARY,
+        "binary_sha256": release.sha256(binary),
+        "notices": release.DROP_NOTICES,
+        "notices_sha256": release.sha256(notices),
+    }
+    (directory / f"{release.DROP_PLATFORM}.json").write_text(json.dumps(manifest))
+
+
 class AssembleTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -42,6 +71,8 @@ class AssembleTest(unittest.TestCase):
         for target in release.PLATFORMS:
             (self.artifacts / target).mkdir(parents=True)
             fake_archive(self.artifacts / target, target)
+        (self.artifacts / release.DROP_PLATFORM).mkdir(parents=True)
+        fake_drop_artifact(self.artifacts / release.DROP_PLATFORM)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -53,6 +84,9 @@ class AssembleTest(unittest.TestCase):
         self.assemble()
         names = {path.name for path in self.output.iterdir()}
         self.assertEqual(names, release.expected_names(VERSION))
+        self.assertEqual(len(names), 9)
+        self.assertIn(release.DROP_BINARY, names)
+        self.assertIn(release.DROP_NOTICES, names)
         self.assertEqual({name for name in names if name.startswith("pocketcontext-crew_")}, {
             "pocketcontext-crew_1.2.3_linux_amd64.tar.gz", "pocketcontext-crew_1.2.3_linux_arm64.tar.gz",
             "pocketcontext-crew_1.2.3_darwin_arm64.tar.gz", "pocketcontext-crew_1.2.3_windows_amd64.zip"})
@@ -70,6 +104,11 @@ class AssembleTest(unittest.TestCase):
             stream.write("# changed\n")
         with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
             release.validate_assets(self.output, VERSION)
+
+    def test_dynamic_drop_binary_is_rejected(self):
+        fake_drop_artifact(self.artifacts / release.DROP_PLATFORM, dynamic=True)
+        with self.assertRaisesRegex(ValueError, "Linux release must be static"):
+            self.assemble()
 
     def test_unexpected_archive_member_is_rejected(self):
         target = "windows_amd64"
@@ -100,6 +139,8 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(release.executable("windows_amd64"), "pocketcontext-crew.exe")
         self.assertEqual(release.archive_name("0.4.0", "linux_arm64"), "pocketcontext-crew_0.4.0_linux_arm64.tar.gz")
         self.assertEqual(release.archive_name("0.4.0", "windows_amd64"), "pocketcontext-crew_0.4.0_windows_amd64.zip")
+        self.assertEqual(release.DROP_BINARY, "pocketcontext-crew-drop-linux-amd64")
+        self.assertEqual(release.DROP_NOTICES, "THIRD_PARTY_NOTICES-drop.txt")
 
 
 class ClientReleaseTest(unittest.TestCase):

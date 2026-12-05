@@ -17,7 +17,6 @@ permissions:
 
 jobs:
   metadata:
-    if: github.repository == 'pocketcontext-labs/pocketcontext-crew'
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.release.outputs.version }}
@@ -115,8 +114,54 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  drop:
+    needs: metadata
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+      RELEASE_COMMIT: ${{ needs.metadata.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.metadata.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Build and test the reader
+        working-directory: ui
+        run: |
+          npm install --global pnpm@10.33.2
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: Build and inspect the Drop guest binary; package notices
+        run: python3 scripts/release.py build-drop --version "$RELEASE_VERSION" --commit "$RELEASE_COMMIT" --output dist
+      - name: Test the Drop guest binary
+        run: |
+          dist/pocketcontext-crew-drop-linux-amd64 version | grep -F "pocketcontext-crew $RELEASE_VERSION ($RELEASE_COMMIT)"
+          python3 tests/name_check.py --binary dist/pocketcontext-crew-drop-linux-amd64
+          python3 drop/check.py --binary dist/pocketcontext-crew-drop-linux-amd64
+          CGO_ENABLED=1 go test -tags "$(cat build-tags.txt),crew_drop" ./internal/dropsupervisor ./internal/dropfiles ./internal/client ./internal/crewruntime ./internal/workspacecopy
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-drop_linux_amd64
+          path: |
+            dist/pocketcontext-crew-drop-linux-amd64
+            dist/THIRD_PARTY_NOTICES-drop.txt
+            dist/drop_linux_amd64.json
+          if-no-files-found: error
+          retention-days: 7
+
   assemble:
-    needs: [metadata, native]
+    needs: [metadata, native, drop]
     runs-on: ubuntu-24.04
     env:
       RELEASE_VERSION: ${{ needs.metadata.outputs.version }}

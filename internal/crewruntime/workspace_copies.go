@@ -1,3 +1,5 @@
+//go:build linux && crew_drop
+
 package crewruntime
 
 import (

@@ -2346,6 +2346,41 @@
  },
  {
   "method": "DELETE",
+  "path": "/api/drop/sign-in",
+  "allow": false
+ },
+ {
+  "method": "GET",
+  "path": "/api/drop/sign-in",
+  "allow": true
+ },
+ {
+  "method": "HEAD",
+  "path": "/api/drop/sign-in",
+  "allow": false
+ },
+ {
+  "method": "OPTIONS",
+  "path": "/api/drop/sign-in",
+  "allow": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/drop/sign-in",
+  "allow": false
+ },
+ {
+  "method": "POST",
+  "path": "/api/drop/sign-in",
+  "allow": true
+ },
+ {
+  "method": "PUT",
+  "path": "/api/drop/sign-in",
+  "allow": false
+ },
+ {
+  "method": "DELETE",
   "path": "/api/files/notes/abc/file.txt",
   "allow": false
  },

@@ -1,9 +1,8 @@
 # PocketContext Crew
 
-Drop derivative of upstream Crew v0.45.4. Read [the guest guide](drop/README.md) before changing the Drop build, startup, recovery or attachment storage. Push to this derivative's main. Public Crew is its upstream source.
-
 Single-owner notes, tasks and human review, derived from PocketContext.
 Read README.md, docs/crew.md and docs/hosting.md before relevant changes.
+This repository also builds the Linux/amd64 PocketContext Drop guest (`-tags "$(cat build-tags.txt),crew_drop"`). Read [the guest guide](drop/README.md) before changing the Drop build, startup, recovery or attachment storage.
 
 - Work on main when authorized. Keep all records synthetic in tests.
 - Preserve the inherited single-writer, private working copy, atomic snapshot and

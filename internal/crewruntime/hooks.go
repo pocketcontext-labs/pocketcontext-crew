@@ -16,7 +16,6 @@ import (
 	"github.com/pocketcontext-labs/pocketcontext-core/atomicfile"
 
 	"github.com/pocketcontext-labs/pocketcontext-crew/internal/buildinfo"
-	"github.com/pocketcontext-labs/pocketcontext-crew/internal/dropfiles"
 )
 
 type (
@@ -82,12 +81,7 @@ func versionRoute(e *core.ServeEvent) error {
 	e.Router.GET("/api/bundle/version", func(re *core.RequestEvent) error {
 		re.Response.Header().Set("Cache-Control", "no-store")
 		result := map[string]any{"version": buildinfo.Version, "commit": buildinfo.Commit}
-		if os.Getenv("CREW_DROP_APP_ID") != "" {
-			result["workspaceCopies"] = true
-		}
-		if dropfiles.LocalOnly() {
-			result["localOnly"] = true
-		}
+		addDropVersionFields(result)
 		return re.JSON(http.StatusOK, result)
 	}).Bind(apis.RequireAuth("users"))
 	return nil

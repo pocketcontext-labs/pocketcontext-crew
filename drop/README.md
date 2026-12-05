@@ -1,8 +1,6 @@
 # Run Crew on Drop
 
-This derivative starts at upstream Crew v0.45.4 (14fbf093ef493bb2ff92eaa256b73c28dad73864). The Drop executable contains the real Crew reader, PocketBase server, hosted email sign-in, MCP adapter and Litestream 0.5.18. It runs in one Linux/amd64 NibRunner guest per placement.
-
-The [measured development results](RESULTS.md) include the restart regression, acknowledged-write durability and a fenced empty-host recovery.
+The Drop executable (`pocketcontext-crew-drop-linux-amd64`) is built from this repository with `-tags "$(cat build-tags.txt),crew_drop"` and published alongside the self-hosted binaries in each Crew release. It contains the Crew reader, PocketBase server, hosted email sign-in, optional Drop federated sign-in, MCP adapter and Litestream 0.5.18, and runs in one Linux/amd64 NibRunner guest per placement. Historical development pilot evidence (`0.45.4-drop.*`) lives in the archived `pocketcontext-crew-drop` repository.
 
 ## Build and stage
 
@@ -110,7 +108,7 @@ dbs:
 
 An established cold restore revokes previous sessions and OTPs and suspends old webhook delivery. Sign in again as the same owner. The app has two recovery stores for its SQLite data and original attachment bytes. Crew's complete-backup process also covers operator material such as the private webhook encryption key, OAuth files and historical archives. Preserve the full backup and its secrets for an existing installation. Importing an existing non-Drop Crew dataset additionally requires securely backfilling every referenced file, including archived originals, and validating the owner and app binding before cutover. The development pilot starts with a newly enrolled app.
 
-The default branch is main. The public Crew repository is the upstream source. This derivative's Drop CI builds and tests the guest. Upstream hosted image publication, deployment and release jobs are scoped to the public Crew repository. The [M1 source and host proofs](https://github.com/pocketcontext-labs/drop-m1-proof) document the underlying runner and identity path.
+The Drop guest is built and tested in CI on `main` (`.github/workflows/drop.yml`) and published in each tagged Crew release (`.github/workflows/release.yml`) as `pocketcontext-crew-drop-linux-amd64` with `THIRD_PARTY_NOTICES-drop.txt` and `checksums.txt`. The [M1 source and host proofs](https://github.com/pocketcontext-labs/drop-m1-proof) document the underlying runner and identity path.
 
 ## Portable platform backups
 

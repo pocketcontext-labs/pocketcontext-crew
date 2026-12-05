@@ -25,6 +25,16 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "pocketcontext-labs/pocketcontext-crew"
 PLATFORMS = ("linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64")
+DROP_PLATFORM = "drop_linux_amd64"
+DROP_BINARY = "pocketcontext-crew-drop-linux-amd64"
+DROP_NOTICES = "THIRD_PARTY_NOTICES-drop.txt"
+DROP_MAX_BYTES = 90 * 1024 * 1024
+LITESTREAM_VERSION = "0.5.18"
+LITESTREAM_ASSET = ROOT / "internal" / "dropsupervisor" / "assets" / "litestream-linux-amd64.gz"
+LITESTREAM_LICENSE = ROOT / "internal" / "dropsupervisor" / "assets" / "LITESTREAM-LICENSE"
+LITESTREAM_ARCHIVE_URL = f"https://github.com/benbjohnson/litestream/releases/download/v{LITESTREAM_VERSION}/litestream-{LITESTREAM_VERSION}-linux-x86_64.tar.gz"
+LITESTREAM_ARCHIVE_SHA256 = "d3687b9fd0f2e9426bbd3da828429ff3f1dfc5c9b74d54fdf028e4ee510e7dea"
+LITESTREAM_RAW_SHA256 = "f2d452c1527be81f06d5f135655b81b0e8d9a338cb4c2825cf2243134bc2dbd6"
 # build-tags.txt is the one list of Go build tags: SQLite features and the
 # tailscale.com features the tunnel omits.
 TAGS = (ROOT / "build-tags.txt").read_text(encoding="utf-8").strip()
@@ -100,10 +110,11 @@ def legal_files(directory):
                   and re.fullmatch(r"(?:LICENSE|LICENCE|COPYING|COPYRIGHT|NOTICE)(?:[._-].*)?", path.name, re.I))
 
 
-def third_party_notices(target):
+def third_party_notices(target, extra_tags="", extra_notices=()):
     """License and notice files of linked Go modules, bundled reader packages and runtimes."""
     environment = dict(os.environ, GOOS=target.split("_")[0], GOARCH=target.split("_")[1], CGO_ENABLED="1")
-    packages = json_objects(output(["go", "list", "-deps", "-json", "-tags", TAGS, "./cmd/pocketcontext-crew"], cwd=ROOT, env=environment))
+    tags = TAGS if not extra_tags else f"{TAGS},{extra_tags}"
+    packages = json_objects(output(["go", "list", "-deps", "-json", "-tags", tags, "./cmd/pocketcontext-crew"], cwd=ROOT, env=environment))
     modules = {}
     for package in packages:
         module = package.get("Module")
@@ -143,6 +154,8 @@ def third_party_notices(target):
         runtime = ["mingw-w64-runtime-COPYING.txt", "winpthreads-COPYING.txt", "gcc-COPYING.RUNTIME.txt", "gcc-COPYING3.txt"]
     for name in runtime:
         sections.append(f"\n--- Static runtime / {name} ---\n\n" + (ROOT / "scripts/licenses" / name).read_text(encoding="utf-8"))
+    for title, path in extra_notices:
+        sections.append(f"\n--- {title} ---\n\n" + Path(path).read_text(encoding="utf-8"))
     return "\n".join(sections).encode("utf-8")
 
 
@@ -232,6 +245,84 @@ def verify_binary(binary, target):
         run(["codesign", "--verify", "--strict", str(binary)])
         signature = run(["codesign", "-dvv", str(binary)], text=True, capture_output=True)
         require("Signature=adhoc" in signature.stderr, "Expected an ad hoc macOS code signature")
+
+
+def verify_drop_binary(binary, release_version=None):
+    verify_binary(binary, "linux_amd64")
+    size = binary.stat().st_size
+    require(0 < size <= DROP_MAX_BYTES, f"Drop release exceeds 90 MiB: {size} bytes")
+    if release_version is not None:
+        manifest = json.loads(output([str(binary), "--drop-manifest"]))
+        require(manifest.get("schema") == "drop.manifest/v1"
+                and manifest.get("app") == "crew"
+                and manifest.get("version") == release_version,
+                f"Unexpected Drop manifest: {manifest}")
+
+
+def stage_litestream():
+    if LITESTREAM_ASSET.is_file():
+        with gzip.open(LITESTREAM_ASSET, "rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() == LITESTREAM_RAW_SHA256:
+                return
+    with tempfile.TemporaryDirectory(prefix="pocketcontext-litestream-") as temporary:
+        temp_dir = Path(temporary)
+        archive = temp_dir / f"litestream-{LITESTREAM_VERSION}-linux-x86_64.tar.gz"
+        run(["curl", "-fsSL", "--retry", "3", LITESTREAM_ARCHIVE_URL, "-o", str(archive)])
+        require(sha256(archive) == LITESTREAM_ARCHIVE_SHA256, "Litestream archive checksum mismatch")
+        with tarfile.open(archive, "r:gz") as bundle:
+            members = [m for m in bundle.getmembers() if m.isfile() and Path(m.name).name == "litestream"]
+            require(len(members) == 1, "Expected exactly one litestream binary in archive")
+            raw = bundle.extractfile(members[0]).read()
+        require(hashlib.sha256(raw).hexdigest() == LITESTREAM_RAW_SHA256, "Litestream binary checksum mismatch")
+        staged = temp_dir / "litestream.gz"
+        with staged.open("wb") as out, gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as compressed:
+            compressed.write(raw)
+        LITESTREAM_ASSET.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(staged, LITESTREAM_ASSET)
+
+
+def build_drop(args):
+    release_version, revision = version(args.version), commit(args.commit)
+    require(output(["git", "rev-parse", "HEAD"], cwd=ROOT) == revision, "Build commit does not match checkout")
+    require(not output(["git", "status", "--porcelain", "--untracked-files=normal"], cwd=ROOT),
+            "Release builds require a clean checkout so the embedded commit identifies all compiled source")
+    require((ROOT / "ui/dist/index.html").is_file(), "Build the reader (ui/dist) before the binary")
+    require(native_platform() == "linux_amd64", f"Drop guest builds must run on linux_amd64 ({native_platform()})")
+    stage_litestream()
+    destination = Path(args.output).resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    binary = destination / DROP_BINARY
+    tags = f"{TAGS},crew_drop"
+    flags = f"-s -w -linkmode external -extldflags '-static' -X {PACKAGE}.Version={release_version} -X {PACKAGE}.Commit={revision}"
+    script = f'''apk add --no-cache build-base
+test "$(go env GOVERSION)" = {GO_VERSION}
+CGO_ENABLED=1 go build -trimpath -buildvcs=false -tags "$1" -ldflags "$2" -o /out/{DROP_BINARY} ./cmd/pocketcontext-crew
+chown "$3:$4" /out/{DROP_BINARY}
+'''
+    run(["docker", "run", "--rm", "--mount", f"type=bind,src={ROOT},dst=/src,readonly",
+         "--mount", f"type=bind,src={destination},dst=/out", "--workdir", "/src",
+         GO_IMAGE, "sh", "-ec", script, "build-drop", tags,
+         flags, str(os.getuid()), str(os.getgid())])
+    binary.chmod(0o755)
+    verify_drop_binary(binary, release_version)
+    notices = third_party_notices(
+        "linux_amd64",
+        extra_tags="crew_drop",
+        extra_notices=[(f"Litestream {LITESTREAM_VERSION} / LICENSE", LITESTREAM_LICENSE)],
+    )
+    notices_path = destination / DROP_NOTICES
+    notices_path.write_bytes(notices)
+    manifest = {
+        "version": release_version,
+        "commit": revision,
+        "platform": DROP_PLATFORM,
+        "binary": DROP_BINARY,
+        "binary_sha256": sha256(binary),
+        "notices": DROP_NOTICES,
+        "notices_sha256": sha256(notices_path),
+    }
+    (destination / f"{DROP_PLATFORM}.json").write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps(manifest, sort_keys=True))
 
 
 def native_platform():
@@ -345,6 +436,22 @@ def assemble(args):
         require(sha256(archive) == manifest.get("sha256"), f"Artifact checksum mismatch for {target}")
         check_archive(archive, target)
         shutil.copyfile(archive, destination / name)
+    drop_manifests = list(artifacts.rglob(f"{DROP_PLATFORM}.json"))
+    require(len(drop_manifests) == 1, f"Expected exactly one manifest for {DROP_PLATFORM}")
+    drop_manifest = json.loads(drop_manifests[0].read_text(encoding="utf-8"))
+    require(drop_manifest.get("version") == release_version and drop_manifest.get("commit") == revision
+            and drop_manifest.get("platform") == DROP_PLATFORM and drop_manifest.get("binary") == DROP_BINARY
+            and drop_manifest.get("notices") == DROP_NOTICES,
+            f"Inconsistent release manifest for {DROP_PLATFORM}")
+    drop_binary = drop_manifests[0].parent / DROP_BINARY
+    drop_notices = drop_manifests[0].parent / DROP_NOTICES
+    require(sha256(drop_binary) == drop_manifest.get("binary_sha256"), f"Artifact checksum mismatch for {DROP_BINARY}")
+    require(sha256(drop_notices) == drop_manifest.get("notices_sha256"), f"Artifact checksum mismatch for {DROP_NOTICES}")
+    verify_drop_binary(drop_binary)
+    require(drop_notices.stat().st_size > 0, f"{DROP_NOTICES} must not be empty")
+    shutil.copyfile(drop_binary, destination / DROP_BINARY)
+    (destination / DROP_BINARY).chmod(0o755)
+    shutil.copyfile(drop_notices, destination / DROP_NOTICES)
     for installer in INSTALLERS:
         template = (ROOT / "scripts" / (installer + ".in")).read_text(encoding="utf-8")
         require("@VERSION@" in template, f"{installer} version placeholder is missing")
@@ -358,7 +465,10 @@ def assemble(args):
 
 
 def expected_names(release_version):
-    return {archive_name(release_version, target) for target in PLATFORMS} | set(INSTALLERS) | {"checksums.txt"}
+    return ({archive_name(release_version, target) for target in PLATFORMS}
+            | {DROP_BINARY, DROP_NOTICES}
+            | set(INSTALLERS)
+            | {"checksums.txt"})
 
 
 def validate_assets(directory, release_version):
@@ -376,6 +486,8 @@ def validate_assets(directory, release_version):
         require(sha256(directory / name) == digest, f"Checksum mismatch: {name}")
     for target in PLATFORMS:
         check_archive(directory / archive_name(release_version, target), target)
+    verify_drop_binary(directory / DROP_BINARY)
+    require((directory / DROP_NOTICES).stat().st_size > 0, f"{DROP_NOTICES} must not be empty")
     return {name: sha256(directory / name) for name in names}
 
 
@@ -455,7 +567,8 @@ def publish(args):
         base = f"https://github.com/{REPOSITORY}/releases/download/{tag}"
         body = (f"PocketContext Crew {release_version}: notes, tasks and human review for AI agents in one binary.\n\n"
                 "Linux amd64 and arm64: static musl binaries. macOS arm64: macOS 15 or later, ad hoc signed. "
-                "Windows amd64: statically linked MinGW build, unsigned.\n\n"
+                "Windows amd64: statically linked MinGW build, unsigned. "
+                f"PocketContext Drop guest (Linux amd64): `{DROP_BINARY}` (static musl, notices in `{DROP_NOTICES}`).\n\n"
                 f"Install on Linux or macOS into the project folder: `curl -fsSL {base}/install.sh | sh -s -- /absolute/project/folder`\n\n"
                 f"Install on Windows (PowerShell): `$env:CREW_INSTALL_DIR = 'C:\\absolute\\project\\folder'; irm {base}/install.ps1 | iex`\n\n"
                 "Both installers require the target folder, usually the project folder beside pocketcontext.db "
@@ -496,12 +609,14 @@ def main():
     prepare = commands.add_parser("metadata")
     prepare.add_argument("--version", default="")
     prepare.set_defaults(function=metadata)
-    for name, handler in (("build", build), ("assemble", assemble), ("publish", publish)):
+    for name, handler in (("build", build), ("build-drop", build_drop), ("assemble", assemble), ("publish", publish)):
         command = commands.add_parser(name)
         command.add_argument("--version", required=True)
         command.add_argument("--commit", required=True)
         if name == "build":
             command.add_argument("--platform", choices=PLATFORMS, required=True)
+            command.add_argument("--output", default="dist")
+        elif name == "build-drop":
             command.add_argument("--output", default="dist")
         elif name == "assemble":
             command.add_argument("--artifacts", required=True)

@@ -1,3 +1,5 @@
+//go:build linux && crew_drop
+
 package crewruntime
 
 import (
@@ -25,6 +27,15 @@ const dropFileStore = "crew.drop.attachmentStore"
 type dropAttachmentStore struct {
 	objects dropfiles.Objects
 	repairs singleflight.Group
+}
+
+func addDropVersionFields(result map[string]any) {
+	if os.Getenv("CREW_DROP_APP_ID") != "" {
+		result["workspaceCopies"] = true
+	}
+	if dropfiles.LocalOnly() {
+		result["localOnly"] = true
+	}
 }
 
 func configureDropFiles(app core.App) error {
