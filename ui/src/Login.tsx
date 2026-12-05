@@ -66,6 +66,33 @@ function fillNodes(text: string, nodes: Record<string, ReactNode>): ReactNode[] 
     });
 }
 
+const dropReturnKey = "pocketcontext.reader.dropReturn";
+
+function rememberDropReturn() {
+  try {
+    sessionStorage.setItem(dropReturnKey, JSON.stringify({
+      hash: location.hash,
+      expires: Date.now() + 5 * 60 * 1000,
+    }));
+  } catch {
+    // Sign-in can still return to the workspace root without session storage.
+  }
+}
+
+function takeDropReturn(): string {
+  try {
+    const saved = sessionStorage.getItem(dropReturnKey);
+    sessionStorage.removeItem(dropReturnKey);
+    if (!saved) return "";
+    const target = JSON.parse(saved);
+    if (typeof target.hash === "string" && target.hash.startsWith("#/") &&
+        typeof target.expires === "number" && target.expires > Date.now()) return target.hash;
+  } catch {
+    // A missing or malformed return target falls back to the workspace root.
+  }
+  return "";
+}
+
 export default function Login({
   emailLink,
   onEmailComplete,
@@ -74,6 +101,20 @@ export default function Login({
   onEmailComplete?: () => void;
 }) {
   const [mode, setMode] = useState<AuthMode | null>(null);
+  const [dropSignIn, setDropSignIn] = useState(false);
+  const completedDropReturn = useRef(false);
+  useEffect(() => {
+    if (!dropSignIn || completedDropReturn.current) return;
+    const query = new URLSearchParams(location.hash.slice(1));
+    const code = query.get("code");
+    const state = query.get("state");
+    if (!code || !state) return;
+    completedDropReturn.current = true;
+    history.replaceState(null, "", location.pathname + location.search + takeDropReturn());
+    void api.loginWithDrop(code, state).catch(() => {
+      setError("Could not sign in with Drop. Try again or use the email code.");
+    });
+  }, [dropSignIn]);
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -89,7 +130,7 @@ export default function Login({
     let active = true;
     setError("");
     api
-      .loginMode()
+      .loginMode((enabled) => { if (active) setDropSignIn(enabled); })
       .then((value) => {
         if (active) setMode(value);
       })
@@ -255,8 +296,8 @@ export default function Login({
             </p>
           </>
         )}
-        {mode === "email" &&
-          (link ? (
+        {(mode === "email" || mode === "email-code") &&
+          (link && mode === "email" ? (
             link.otpId && !linkFailed ? (
               <>
                 <h1 className="sr-only">{t("Log in to Crew")}</h1>
@@ -289,19 +330,23 @@ export default function Login({
               <h1>{t("Check your inbox")}</h1>
               <p role="status">
                 {t(
-                  "If {address} is the owner's address, a sign-in code and link are on their way. They work for 15 minutes.",
+                  mode === "email-code"
+                    ? "If {address} is the owner's address, enter the code from the email here within 15 minutes."
+                    : "If {address} is the owner's address, a sign-in code and link are on their way. They work for 15 minutes.",
                   { address: sentTo },
                 )}
               </p>
-              <p className="login-code-hint">
-                {isStandaloneApp()
-                  ? t(
-                      "Enter the code from the email here. The link in the email opens your browser, not this app.",
-                    )
-                  : t(
-                      "Enter the code from the email here, or open the link in it. Either one signs you in.",
-                    )}
-              </p>
+              {mode === "email" && (
+                <p className="login-code-hint">
+                  {isStandaloneApp()
+                    ? t(
+                        "Enter the code from the email here. The link in the email opens your browser, not this app.",
+                      )
+                    : t(
+                        "Enter the code from the email here, or open the link in it. Either one signs you in.",
+                      )}
+                </p>
+              )}
               {codeSpent ? (
                 <button className="primary-button" autoFocus onClick={newCode}>
                   {t("Send a new code")}
@@ -343,12 +388,18 @@ export default function Login({
           ) : (
             <>
               <h1>{t("Log in to Crew")}</h1>
+              {dropSignIn && (
+                <div className="login-methods">
+                  <a className="primary-button" href="/api/drop/sign-in" onClick={rememberDropReturn}>{t("Sign in with Drop")}</a>
+                  <p className="login-method-divider">{t("Or sign in by email")}</p>
+                </div>
+              )}
               <form onSubmit={email}>
                 <label>
                   {t("Email")}
                   <input
                     required
-                    autoFocus
+                    autoFocus={!dropSignIn}
                     name="email"
                     type="email"
                     autoComplete="email"
@@ -356,7 +407,7 @@ export default function Login({
                     defaultValue={address}
                   />
                 </label>
-                <button className="primary-button" disabled={busy}>
+                <button className={dropSignIn ? "primary-button secondary-button" : "primary-button"} disabled={busy}>
                   {t("Email me a sign-in code")}
                 </button>
               </form>

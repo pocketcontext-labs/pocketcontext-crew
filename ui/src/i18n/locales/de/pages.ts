@@ -2,6 +2,7 @@
 // sign-in, reviews, dialogs headers, claims and relative dates (Crew 0.36.0).
 // Includes the English values of label tables that render through t().
 const de: Record<string, string> = {
+  "Not backed up: data lives only on this app’s disk.": "Kein Backup: Die Daten liegen nur auf dem Datenträger dieser App.",
   "Approval requested.": "Genehmigung angefordert.",
   "Task saved. Approval request failed.": "Aufgabe gespeichert. Genehmigungsanfrage fehlgeschlagen.",
   "Save and request approval": "Speichern und Genehmigung anfordern",
@@ -178,12 +179,16 @@ const de: Record<string, string> = {
   "Log in to Crew": "Bei Crew anmelden",
   Password: "Passwort",
   "Sign in": "Anmelden",
+  "Sign in with Drop": "Mit Drop anmelden",
+  "Or sign in by email": "Oder per E-Mail anmelden",
   "Use the password you chose with {init}, or run {open} to sign in with a single-use link.":
     "Nutze das Passwort, das du bei {init} gewählt hast, oder führe {open} aus, um dich mit einem Einmal-Link anzumelden.",
   "Continue to Crew": "Weiter zu Crew",
   "This link no longer works": "Dieser Link funktioniert nicht mehr",
   "Send a new link": "Neuen Link senden",
   "Check your inbox": "Sieh in deinem Posteingang nach",
+  "If {address} is the owner's address, enter the code from the email here within 15 minutes.":
+    "Wenn {address} die E-Mail-Adresse des Eigentümers ist, gib den Code aus der E-Mail hier innerhalb von 15 Minuten ein.",
   "If {address} is the owner's address, a sign-in code and link are on their way. They work for 15 minutes.":
     "Wenn {address} die Adresse des Inhabers ist, sind ein Anmeldecode und ein Link unterwegs. Sie gelten 15 Minuten.",
   "Enter the code from the email here. The link in the email opens your browser, not this app.":

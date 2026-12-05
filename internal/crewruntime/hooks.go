@@ -16,6 +16,7 @@ import (
 	"github.com/pocketcontext-labs/pocketcontext-core/atomicfile"
 
 	"github.com/pocketcontext-labs/pocketcontext-crew/internal/buildinfo"
+	"github.com/pocketcontext-labs/pocketcontext-crew/internal/dropfiles"
 )
 
 type (
@@ -33,6 +34,9 @@ func Hooks() appserver.Hooks {
 			return nil
 		},
 		PreRegister: func(app core.App, p *Project, opts appserver.ServeOptions) error {
+			if err := configureDropFiles(app); err != nil {
+				return err
+			}
 			app.Store().Set(portableBackupProjectStore, p)
 			configureWebhookRuntime(app, p, opts.HTTPSDomain)
 			endpoint := ""
@@ -77,7 +81,14 @@ func Hooks() appserver.Hooks {
 func versionRoute(e *core.ServeEvent) error {
 	e.Router.GET("/api/bundle/version", func(re *core.RequestEvent) error {
 		re.Response.Header().Set("Cache-Control", "no-store")
-		return re.JSON(http.StatusOK, map[string]string{"version": buildinfo.Version, "commit": buildinfo.Commit})
+		result := map[string]any{"version": buildinfo.Version, "commit": buildinfo.Commit}
+		if os.Getenv("CREW_DROP_APP_ID") != "" {
+			result["workspaceCopies"] = true
+		}
+		if dropfiles.LocalOnly() {
+			result["localOnly"] = true
+		}
+		return re.JSON(http.StatusOK, result)
 	}).Bind(apis.RequireAuth("users"))
 	return nil
 }
@@ -97,9 +108,13 @@ func hookBindings() map[string]any {
 		"webhookCredentialReady":  webhookCredentialReady,
 		"webhookUUID":             webhookUUID,
 		"crewRecordLink":          crewRecordLink,
-		"crewAttachmentFiles":     crewAttachmentFiles,
-		"crewMarkdownRefs":              crewMarkdownRefs,
-		"crewUploadLinkFiles":           crewUploadLinkFiles,
+		"crewAttachmentFiles": func(e *core.RequestEvent, list []any) (map[string]any, error) {
+			return prepareDropUpload(e, crewAttachmentFiles(e, list))
+		},
+		"crewMarkdownRefs": crewMarkdownRefs,
+		"crewUploadLinkFiles": func(e *core.RequestEvent) (map[string]any, error) {
+			return prepareDropUpload(e, crewUploadLinkFiles(e))
+		},
 		"validateMCPRedirectExceptions": validateMCPRedirectExceptions,
 	}
 }

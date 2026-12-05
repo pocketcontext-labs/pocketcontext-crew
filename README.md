@@ -1,3 +1,5 @@
+**Crew on PocketContext Drop** is the Drop derivative of Crew v0.45.4. Build and operate the single executable using the [Drop guest guide](drop/README.md). See the [real-host acceptance results](drop/RESULTS.md).
+
 <a href="https://www.pocketcontext.com/crew/">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/pocketcontext-labs/pocketcontext-crew/main/docs/assets/readme/hero-dark.png">
@@ -112,6 +114,8 @@ connected agent can read.
   keep. There is no public signup service.
 
 ## Shipped in the open
+
+The Drop derivative ships [Crew for Drop 0.45.4-drop.6](https://github.com/pocketcontext-labs/pocketcontext-crew-drop/releases/tag/v0.45.4-drop.6).
 
 The latest release is [Crew 0.45.4](docs/releases/0.45.4.md)
 ([GitHub release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.45.4)).

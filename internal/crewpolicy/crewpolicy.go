@@ -173,7 +173,13 @@ func ArtifactPath(p string) bool { return artifactPathPattern.MatchString(p) }
 // PublicRoute is deliberately an allowlist. A future local API does not become
 // public merely because it was registered on the application's router.
 func PublicRoute(method, p string) bool {
+	if p == "/api/drop/sign-in" {
+		return method == http.MethodGet || method == http.MethodPost
+	}
 	read := method == http.MethodGet || method == http.MethodHead
+	if (read || method == http.MethodPost) && p == "/api/workspace/copies" || method == http.MethodPost && p == "/api/workspace/copies/restore" {
+		return true
+	}
 	if read && (p == "/" || p == "/api/bundle/auth-mode" || p == "/api/bundle/version" || p == "/bundle/login" || p == "/bundle/login.js") {
 		return true
 	}
