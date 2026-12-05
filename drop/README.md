@@ -118,8 +118,9 @@ Drop verifies the guest using a random challenge at `GET /control/backup-peer`, 
 
 ## Optional sign-in through Drop
 
+Crew declares `identity_login_v1` as an optional capability in `--drop-manifest`.
 A registered workspace can offer **Sign in with Drop** beside its email code.
-The Drop catalog provides the public issuer configuration for that workspace
-through `POCKETCONTEXT_IDENTITY_LOGIN`. The app uses that configuration only
-for federated sign-in. Existing sessions and email-code sign-in continue to
-work without a connection to the control plane.
+Drop supplies the public issuer configuration for that workspace through
+`POCKETCONTEXT_IDENTITY_LOGIN`. The app uses that configuration only for
+federated sign-in. Existing sessions and email-code sign-in continue to work
+without a connection to the control plane.

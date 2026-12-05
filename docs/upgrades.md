@@ -1,5 +1,9 @@
 # Crew upgrades and rollback
 
+## Crew 0.46.0 to 0.46.1
+
+Follow the usual backup and binary replacement steps (`CREW_REPLACE_VERSION=0.46.0` for the installer). This release requires no database migration. On PocketContext Drop 0.26.0+, existing workspaces upgrade in place to `0.46.1`.
+
 ## Crew 0.45.4 (or 0.45.4-drop.17) to 0.46.0
 
 Back up the complete project before upgrading (including the private webhook key when webhooks are configured). Migration `1803000000_crew_mcp_redirects.js` adds `mcp_redirect_exceptions` to `crew_settings`; existing installations default to an empty exception list. Replace the binary or container image (`CREW_REPLACE_VERSION=0.45.4` for the installer) and upgrade paired clients to `0.46.0`. Older binaries refuse the migrated database; rollback restores the complete pre-upgrade backup with its matching `0.45.4` binary or image.

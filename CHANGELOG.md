@@ -5,6 +5,7 @@ release notes in [docs/releases/](docs/releases/); upgrade steps are in
 [docs/upgrades.md](docs/upgrades.md). Downloads are on the
 [GitHub releases page](https://github.com/pocketcontext-labs/pocketcontext-crew/releases).
 
+- **[0.46.1](docs/releases/0.46.1.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.46.1) · Declare `identity_login_v1` in `--drop-manifest` for manifest-driven Drop sign-in.
 - **[0.46.0](docs/releases/0.46.0.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.46.0) · Unified self-hosted and Drop guest release, portable `drop-backup/v1` ZIP backup/restore, and owner UI for MCP redirect exceptions.
 - **[0.45.4](docs/releases/0.45.4.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.45.4) · Mobile Notes uses a compact bucket selector with note counts.
 - **[0.45.3](docs/releases/0.45.3.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.45.3) · Restore archived tasks from Archive without an Undo prompt.
