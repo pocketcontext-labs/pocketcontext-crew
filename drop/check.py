@@ -39,7 +39,13 @@ def check_manifest(binary, directory):
     manifest = json.loads(first.stdout)
     require(isinstance(manifest.get("version"), str) and manifest.pop("version"), "missing build version")
     require(manifest == {
-        "schema": "drop.manifest/v1", "app": "crew", "http_port": 8080, "hook_port": 8081,
+        "schema": "drop.manifest/v1", "app": "crew",
+        "display_name": "PocketContext Crew",
+        "summary": "Notes, tasks and human review.",
+        "env_contract": "drop/v2",
+        "readiness_path": "/up",
+        "identity_login_path": "/api/drop/sign-in",
+        "http_port": 8080, "hook_port": 8081,
         "health": "tcp", "hooks": ["suspend", "resume", "terminate"],
         "requires": ["persistent_volume", "verified_owner_email", "sign_in_email"],
         "optional": ["s3_replica", "platform_backup_v1", "identity_login_v1"],
