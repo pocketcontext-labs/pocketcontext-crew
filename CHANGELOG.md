@@ -5,6 +5,7 @@ release notes in [docs/releases/](docs/releases/); upgrade steps are in
 [docs/upgrades.md](docs/upgrades.md). Downloads are on the
 [GitHub releases page](https://github.com/pocketcontext-labs/pocketcontext-crew/releases).
 
+- **[0.47.1](docs/releases/0.47.1.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.47.1) · Upgrade to `pocketcontext-core v0.4.1`, adopt Drop `drop/v2` env contract, and harden portable backup/restore and Drop supervisor hooks.
 - **[0.47.0](docs/releases/0.47.0.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.47.0) · Remove PocketBase JSVM/goja, port all hooks and migrations to native Go on `pocketcontext-core v0.4.0`, and shrink binaries and memory usage.
 - **[0.46.1](docs/releases/0.46.1.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.46.1) · Declare `identity_login_v1` in `--drop-manifest` for manifest-driven Drop sign-in.
 - **[0.46.0](docs/releases/0.46.0.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.46.0) · Unified self-hosted and Drop guest release, portable `drop-backup/v1` ZIP backup/restore, and owner UI for MCP redirect exceptions.
