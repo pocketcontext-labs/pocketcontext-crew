@@ -7,15 +7,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
-	"ganigeorgiev.com/pocketbase/pocketbase/plugins/jsvm"
-	"github.com/dop251/goja"
 
+	"github.com/pocketcontext-labs/pocketcontext-core/appserver"
+	assets "github.com/pocketcontext-labs/pocketcontext-crew"
 	"github.com/pocketcontext-labs/pocketcontext-crew/internal/crewpolicy"
 )
 
@@ -28,21 +27,21 @@ func testSHA256(r io.Reader) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// testHooksConfig loads the real hooks and migrations with Crew's bindings.
-func testHooksConfig(root string) jsvm.Config {
-	return jsvm.Config{
-		HooksDir:      filepath.Join(root, "pb_hooks"),
-		MigrationsDir: filepath.Join(root, "pb_migrations"),
-		HooksWatch:    false,
-		OnInit:        registerTestBindings,
+var testCoreRuntime = func() *appserver.Runtime {
+	rt, err := appserver.New(appserver.Config{
+		Identity: crewpolicy.Identity,
+		Version:  "test",
+		Commit:   "test",
+		Assets:   assets.Assets,
+		Policy:   crewpolicy.Policy(),
+		Hooks:    Hooks(),
+		Text:     crewpolicy.Text,
+	})
+	if err != nil {
+		panic(err)
 	}
-}
-
-func registerTestBindings(vm *goja.Runtime) {
-	bindings := hookBindings()
-	bindings["sha256"] = testSHA256
-	vm.Set(crewpolicy.Identity.HookGlobal, bindings)
-}
+	return rt
+}()
 
 type testApp struct {
 	app     core.App
@@ -55,14 +54,11 @@ type testApp struct {
 // database and creates the project's one account.
 func newTestApp(t *testing.T) *testApp {
 	t.Helper()
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
 	app := core.NewBaseApp(core.BaseAppConfig{DataDir: t.TempDir()})
 	configureWebhookRuntime(app, &Project{Cache: t.TempDir()}, "")
-	jsvm.MustRegister(app, testHooksConfig(root))
+	testCoreRuntime.RegisterAccountAccess(app)
 	registerCrewReads(app)
+	registerCrewAPI(app)
 	if err := app.Bootstrap(); err != nil {
 		t.Fatal(err)
 	}

@@ -10,7 +10,6 @@ import (
 
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
-	"github.com/dop251/goja"
 
 	"github.com/pocketcontext-labs/pocketcontext-core/appserver"
 	"github.com/pocketcontext-labs/pocketcontext-core/atomicfile"
@@ -54,6 +53,7 @@ func Hooks() appserver.Hooks {
 		},
 		Register: func(app core.App, _ appserver.RegisterContext) error {
 			registerCrewReads(app)
+			registerCrewAPI(app)
 			return nil
 		},
 		OnServeStart: func(e *core.ServeEvent, p *Project) error {
@@ -71,7 +71,6 @@ func Hooks() appserver.Hooks {
 		Background:            func(ctx context.Context, app core.App) { newWebhookDispatcher(app).run(ctx) },
 		OnHostedRestore:       restoreWebhookState,
 		MCPRedirectExceptions: mcpRedirectExceptions,
-		Bindings:              func(*goja.Runtime) map[string]any { return hookBindings() },
 	}
 }
 
@@ -85,32 +84,6 @@ func versionRoute(e *core.ServeEvent) error {
 		return re.JSON(http.StatusOK, result)
 	}).Bind(apis.RequireAuth("users"))
 	return nil
-}
-
-func hookBindings() map[string]any {
-	return map[string]any{
-		"crewVersion": func() map[string]string {
-			return map[string]string{"version": buildinfo.Version, "commit": buildinfo.Commit}
-		},
-		"verifyKnowledgeArchive":  verifyKnowledgeArchive,
-		"recordKnowledgeArchive":  recordKnowledgeArchive,
-		"webhookSeal":             webhookSeal,
-		"webhookFingerprint":      webhookFingerprint,
-		"webhookValidateEndpoint": webhookValidateEndpoint,
-		"webhookInstanceURL":      webhookInstanceURL,
-		"webhookBaseURL":          webhookInstanceURL,
-		"webhookCredentialReady":  webhookCredentialReady,
-		"webhookUUID":             webhookUUID,
-		"crewRecordLink":          crewRecordLink,
-		"crewAttachmentFiles": func(e *core.RequestEvent, list []any) (map[string]any, error) {
-			return prepareDropUpload(e, crewAttachmentFiles(e, list))
-		},
-		"crewMarkdownRefs": crewMarkdownRefs,
-		"crewUploadLinkFiles": func(e *core.RequestEvent) (map[string]any, error) {
-			return prepareDropUpload(e, crewUploadLinkFiles(e))
-		},
-		"validateMCPRedirectExceptions": validateMCPRedirectExceptions,
-	}
 }
 
 var (

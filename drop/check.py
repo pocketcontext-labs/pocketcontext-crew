@@ -222,28 +222,22 @@ def check(binary, scratch):
             require(code == 404, f"private listener unexpectedly served {method} {path}")
         guest.crew_routes()
         baseline = durable_rows(source)
-        # Record the real content digest while the process still owns its
-        # expanded assets, whether they live on the volume or in TMPDIR.
-        cache_ids = {path.parents[1].name for path in scratch.rglob("pb_hooks/crew.pb.js")
-                     if (path.parents[1] / ".complete").is_file()}
-        require(len(cache_ids) == 1, "expected one active content-addressed hook cache")
+        # Native Go hooks and embedded UI require no unpacked pb_hooks cache.
+        unpacked_hooks = list(scratch.rglob("pb_hooks/crew.pb.js"))
+        require(not unpacked_hooks, "unexpected unpacked pb_hooks cache in scratch")
         guest.until(lambda: guest.status()["replication_state"] == "ready", "filesystem replica")
         guest.control("/control/sync")
     print("PASS first boot, public/private routing, Crew authorization and durable sync", flush=True)
 
-    # A lost VM left a complete marker on its durable volume even though
-    # some cached JavaScript files had lost their bytes. Recreate that exact
-    # condition in this temporary volume, preserving its database and marker.
+    # A legacy VM left a broken unpacked hook cache on its durable volume.
+    # Recreate that condition and verify the Go binary ignores it cleanly.
     persistent_cache = source / "crew/app"
     if persistent_cache.is_symlink():
-        # Replace only the disposable test's generated runtime pointer. A real
-        # upgrade may instead find the older physical cache directory here.
         persistent_cache.unlink()
-    for cache_id in cache_ids:
-        hook = persistent_cache / cache_id / "pb_hooks/crew.pb.js"
-        hook.parent.mkdir(parents=True, exist_ok=True)
-        (hook.parents[1] / ".complete").touch()
-        hook.write_bytes(b"")
+    hook = persistent_cache / "legacy-hook-cache" / "pb_hooks/crew.pb.js"
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    (hook.parents[1] / ".complete").touch()
+    hook.write_bytes(b"")
     missing_token = scratch / "no-such-token"
     with Guest(binary, scratch, source, None, CREW_DROP_BUCKET="synthetic-unused",
                AWS_ROLE_ARN="arn:aws:iam::123456789012:role/unused",

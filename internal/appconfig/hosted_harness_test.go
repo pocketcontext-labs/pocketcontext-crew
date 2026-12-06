@@ -1,11 +1,9 @@
 package appconfig
 
 import (
-	"path/filepath"
 	"testing"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
-	"ganigeorgiev.com/pocketbase/pocketbase/plugins/jsvm"
 	"github.com/pocketcontext-labs/pocketcontext-core/appserver"
 
 	"github.com/pocketcontext-labs/pocketcontext-crew/internal/crewruntime"
@@ -22,16 +20,12 @@ type testApp struct {
 // creates the one account. OnServe is left to the test server, which triggers it.
 func newTestApp(t *testing.T) *testApp {
 	t.Helper()
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
 	app := core.NewBaseApp(core.BaseAppConfig{DataDir: t.TempDir()})
 	hooks := crewruntime.Hooks()
 	if err := hooks.PreRegister(app, &appserver.Project{Cache: t.TempDir()}, appserver.ServeOptions{HTTPSDomain: syntheticDomain}); err != nil {
 		t.Fatal(err)
 	}
-	jsvm.MustRegister(app, Runtime.HooksConfig(root, ""))
+	Runtime.RegisterAccountAccess(app)
 	if err := hooks.Register(app, appserver.RegisterContext{}); err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-import presets from "../../pb_hooks/session_templates.json";
+import presets from "../../internal/crewruntime/session_templates.json";
 import Help from "./Help";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { NamedCopyAction } from "./CopyFeedback";

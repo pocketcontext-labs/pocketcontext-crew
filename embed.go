@@ -4,10 +4,10 @@ package assets
 
 import "embed"
 
-// Assets holds the hooks, migrations and built reader.
+// Assets holds the built reader served directly from the binary.
 // Build the reader (ui/dist) before compiling.
 //
-//go:embed pb_hooks pb_migrations ui/dist
+//go:embed ui/dist
 var Assets embed.FS
 
 // Skill is the agent skill template that `pocketcontext-crew skill` installs with this

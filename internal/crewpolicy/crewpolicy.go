@@ -38,7 +38,6 @@ var Identity = appidentity.Identity{
 	LocalKeyHeader:    "X-PocketContext-Local-Key",
 	LocalAccountEmail: "me@pocketcontext.localhost",
 	ReaderStorageKey:  "pocketcontext.reader.auth",
-	HookGlobal:        "$pocketcontext",
 }
 
 // Text is the copy shown to people.

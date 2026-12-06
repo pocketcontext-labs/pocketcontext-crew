@@ -5,12 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
-	"os"
-	"regexp"
+	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/dop251/goja"
 )
 
 // Reproducible per-wake protocol overhead. Run with
@@ -65,22 +62,19 @@ func first(result map[string]any) map[string]any {
 	return result["items"].([]any)[0].(map[string]any)
 }
 
-// jsStringConstant evaluates one string constant from a hook or migration file.
+// jsStringConstant returns the compiled canonical instruction block for a
+// historical migration or the active default.
 func jsStringConstant(t *testing.T, path, name string) string {
 	t.Helper()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	base := filepath.Base(path)
+	if base == "crew_setup.js" && name == "DEFAULT_INSTRUCTIONS" {
+		return crewDefaultInstructions
 	}
-	match := regexp.MustCompile(`(?s)const ` + name + ` =\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*");`).FindSubmatch(raw)
-	if match == nil {
-		t.Fatal(name + " not found in " + path)
+	if val, ok := migrationCanonicalInstructions[base]; ok && name == "canonical" {
+		return val
 	}
-	value, err := goja.New().RunString(string(match[1]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return value.String()
+	t.Fatalf("%s not found in %s", name, path)
+	return ""
 }
 
 // legacyManagedBlock is the protocol 3 block installed by the 0.6.0 migration,

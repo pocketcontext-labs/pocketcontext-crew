@@ -1,5 +1,9 @@
 # Crew upgrades and rollback
 
+## Crew 0.46.1 to 0.47.0
+
+Follow the usual backup and binary replacement steps (`CREW_REPLACE_VERSION=0.46.1` for the installer). This release removes the JavaScript VM and ports all hooks and migrations to native Go with no database schema change or new migration. On PocketContext Drop, existing workspaces upgrade in place to `0.47.0`.
+
 ## Crew 0.46.0 to 0.46.1
 
 Follow the usual backup and binary replacement steps (`CREW_REPLACE_VERSION=0.46.0` for the installer). This release requires no database migration. On PocketContext Drop 0.26.0+, existing workspaces upgrade in place to `0.46.1`.
