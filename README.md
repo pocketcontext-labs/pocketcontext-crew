@@ -367,3 +367,7 @@ immutable audit history and Windows support inherited from PocketContext. See
 images are rendered by [docs/assets/readme/render.mjs](docs/assets/readme/render.mjs)
 from `readme.html` beside it.
 </details>
+
+## License
+
+This repository is under the [MIT license](LICENSE).
