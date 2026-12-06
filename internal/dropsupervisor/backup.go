@@ -1,9 +1,6 @@
 package dropsupervisor
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"log"
@@ -18,20 +15,7 @@ import (
 )
 
 var backupJob = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
-var peerChallenge = regexp.MustCompile("^[a-fA-F0-9]{64}$")
 
-func (s *service) backupPeer(w http.ResponseWriter, r *http.Request) {
-	challenge := r.Header.Get("X-Drop-Challenge")
-	if !peerChallenge.MatchString(challenge) {
-		http.Error(w, "invalid challenge", 400)
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(os.Getenv("NIBRUN_HOOK_TOKEN")))
-	io.WriteString(mac, "drop-backup-peer/v1:"+challenge)
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Drop-Proof", hex.EncodeToString(mac.Sum(nil)))
-	w.WriteHeader(200)
-}
 func requestedArchiveLimit(r *http.Request) int64 {
 	raw := r.Header.Get("X-Drop-Max-Bytes")
 	if raw == "" {

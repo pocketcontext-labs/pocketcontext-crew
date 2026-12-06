@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
@@ -73,10 +74,16 @@ func validateMCPRedirectExceptions(raw any) map[string]any {
 	return map[string]any{"redirects": valid}
 }
 
+var portableBackupExportMu sync.Mutex
+
 func registerPortableBackupRoute(e *core.ServeEvent) error {
 	e.Router.GET("/api/crew/portable-backup", func(re *core.RequestEvent) error {
 		re.Response.Header().Set("Cache-Control", "no-store")
 		re.Response.Header().Set("X-Content-Type-Options", "nosniff")
+		if !portableBackupExportMu.TryLock() {
+			return re.Error(http.StatusTooManyRequests, "A portable backup export is already in progress.", nil)
+		}
+		defer portableBackupExportMu.Unlock()
 		p, _ := re.App.Store().Get(portableBackupProjectStore).(*Project)
 		if p == nil {
 			return re.Error(http.StatusServiceUnavailable, "Portable backup is unavailable on this server.", nil)
@@ -155,6 +162,7 @@ func CreateCrewPortableBackup(ctx context.Context, dstPath, liveDB, projectDir, 
 		ExtraLocal:         extra,
 		MaxBytes:           maxBytes,
 		TempDir:            cacheDir,
+		SanitizeDB:         portablebackup.ScrubPocketBaseAuthSnapshot,
 	})
 }
 
@@ -191,11 +199,12 @@ func ReconcileRestoredOwner(ctx context.Context, dbPath, targetEmail string, loc
 				// Reconcile PocketContext Core's hosted owner binding in _params.
 				var paramsExists int
 				if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='_params'").Scan(&paramsExists); err == nil && paramsExists > 0 {
+					_, _ = tx.ExecContext(ctx, "DELETE FROM _params WHERE id = 'hosted_owner_id'")
 					if localMode {
-						_, _ = tx.ExecContext(ctx, "DELETE FROM _params WHERE id = 'hosted_owner_id'")
+						_, _ = tx.ExecContext(ctx, "DELETE FROM _params WHERE id = ?", appserver.HostedOwnerIDParamKey)
 					} else {
 						encoded, _ := json.Marshal(ownerID)
-						_, _ = tx.ExecContext(ctx, "INSERT INTO _params(id, value, created, updated) VALUES('hosted_owner_id', ?, strftime('%Y-%m-%d %H:%M:%fZ','now'), strftime('%Y-%m-%d %H:%M:%fZ','now')) ON CONFLICT(id) DO UPDATE SET value=excluded.value", string(encoded))
+						_, _ = tx.ExecContext(ctx, "INSERT INTO _params(id, value, created, updated) VALUES(?, ?, strftime('%Y-%m-%d %H:%M:%fZ','now'), strftime('%Y-%m-%d %H:%M:%fZ','now')) ON CONFLICT(id) DO UPDATE SET value=excluded.value", appserver.HostedOwnerIDParamKey, string(encoded))
 					}
 				}
 			}

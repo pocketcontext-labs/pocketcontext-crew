@@ -251,8 +251,8 @@ func TestPlatformPortableBackupAndExternalImport(t *testing.T) {
 	if err := db.QueryRow("SELECT email FROM users WHERE id='usr000000000001'").Scan(&email); err != nil || email != "drop-owner@example.com" {
 		t.Fatalf("owner email = %q, err = %v", email, err)
 	}
-	if err := db.QueryRow("SELECT value FROM _params WHERE id='hosted_owner_id'").Scan(&hostedOwner); err != nil || hostedOwner != `"usr000000000001"` {
-		t.Fatalf("hosted_owner_id = %q, err = %v", hostedOwner, err)
+	if err := db.QueryRow("SELECT value FROM _params WHERE id='contextHostedOwnerID'").Scan(&hostedOwner); err != nil || hostedOwner != `"usr000000000001"` {
+		t.Fatalf("contextHostedOwnerID = %q, err = %v", hostedOwner, err)
 	}
 	if err := db.QueryRow("SELECT title FROM crew_notes WHERE id='note00000000001'").Scan(&noteTitle); err != nil || noteTitle != "Migrated Note" {
 		t.Fatalf("note = %q, err = %v", noteTitle, err)

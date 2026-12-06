@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/pocketcontext-labs/pocketcontext-core/appserver"
 	"github.com/pocketcontext-labs/pocketcontext-core/portablebackup"
 	"github.com/pocketcontext-labs/pocketcontext-crew/internal/buildinfo"
 )
@@ -200,6 +201,7 @@ func (p Platform) WithArchiveLimit(ctx context.Context, maxBytes int64, send fun
 		ExtraLocal:         extraLocal,
 		MaxBytes:           maxBytes,
 		TempDir:            dir,
+		SanitizeDB:         sanitizeCrewExportDB,
 	}); err != nil {
 		if errors.Is(err, portablebackup.ErrArchiveTooLarge) {
 			return ErrPlatformArchiveLimit
@@ -271,11 +273,77 @@ func (p Platform) StagePlatformLimit(ctx context.Context, job, source string, bo
 	return p.stageLegacyContentV1(ctx, dir, input, job, source)
 }
 
+const legacyTrialUploadTriggerDDL = "CREATE TRIGGER _crew_drop_trial_upload AFTER INSERT ON crew_attachments BEGIN INSERT INTO _crew_drop_pending_files(id) VALUES (NEW.id); END"
+
+func sanitizeCrewExportDB(ctx context.Context, dbPath string) error {
+	db, err := openCopy(dbPath, false)
+	if err != nil {
+		return err
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		_ = db.Close()
+		return err
+	}
+	var hasTokenKey int
+	_ = conn.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info('users') WHERE name='tokenKey'").Scan(&hasTokenKey)
+	_ = conn.Close()
+	_ = db.Close()
+	if hasTokenKey > 0 {
+		if err := portablebackup.ScrubPocketBaseAuthSnapshot(ctx, dbPath); err != nil {
+			return err
+		}
+	}
+	db, err = openCopy(dbPath, false)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	conn, err = db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "PRAGMA trusted_schema = OFF"); err != nil {
+		return err
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DROP TRIGGER IF EXISTS _crew_drop_trial_upload"); err != nil {
+		return err
+	}
+	if ok, _ := tableExists(ctx, tx, "crew_upload_links"); ok {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM crew_upload_links"); err != nil {
+			return err
+		}
+	}
+	if ok, _ := tableExists(ctx, tx, "crew_artifacts"); ok {
+		if _, err := tx.ExecContext(ctx, "UPDATE crew_artifacts SET token='', status='revoked' WHERE token<>'' OR status='published'"); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	_, err = conn.ExecContext(ctx, "VACUUM")
+	return err
+}
+
 func (p Platform) stagePortableV1(ctx context.Context, dir, input, job string, maxBytes int64) error {
 	extractDir := filepath.Join(dir, "extracted")
 	extracted, err := portablebackup.ExtractAndValidate(ctx, input, extractDir, portablebackup.ExtractOptions{
 		ExpectedApp: "crew",
 		MaxBytes:    maxBytes,
+		ValidateDB: func(dbPath string) error {
+			return portablebackup.ValidateSafeSQLiteSchema(ctx, dbPath, portablebackup.SafeSchemaOptions{
+				AllowedTriggerDDL: map[string]string{
+					"_crew_drop_trial_upload": legacyTrialUploadTriggerDDL,
+				},
+			})
+		},
 	})
 	if err != nil {
 		if errors.Is(err, portablebackup.ErrArchiveTooLarge) {
@@ -299,6 +367,9 @@ func (p Platform) stagePortableV1(ctx context.Context, dir, input, job string, m
 		return err
 	}
 	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "PRAGMA trusted_schema = OFF"); err != nil {
+		return err
+	}
 
 	hasCollections, err := tableExists(ctx, conn, "_collections")
 	if err != nil || !hasCollections {
@@ -345,19 +416,36 @@ func (p Platform) stagePortableV1(ctx context.Context, dir, input, job string, m
 		return err
 	}
 
-	// Reconcile the workspace owner email and Core hosted_owner_id binding to this Drop destination.
+	// Reconcile the single workspace owner, remove any extra users/_superusers,
+	// and set Core's hosted owner parameter key.
 	if email := strings.ToLower(strings.TrimSpace(p.OwnerEmail)); email != "" {
 		var ownerID string
 		if err := tx.QueryRowContext(ctx, "SELECT id FROM users ORDER BY created ASC, id ASC LIMIT 1").Scan(&ownerID); err == nil && ownerID != "" {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM users WHERE id != ?", ownerID); err != nil {
+				return fmt.Errorf("prune extra users: %w", err)
+			}
 			if _, err := tx.ExecContext(ctx, "UPDATE users SET email = ? WHERE id = ?", email, ownerID); err != nil {
 				return fmt.Errorf("reconcile owner email: %w", err)
 			}
 			if hasParams, err := tableExists(ctx, tx, "_params"); err == nil && hasParams {
 				encoded, _ := json.Marshal(ownerID)
-				if _, err := tx.ExecContext(ctx, "INSERT INTO _params(id, value, created, updated) VALUES('hosted_owner_id', ?, strftime('%Y-%m-%d %H:%M:%fZ','now'), strftime('%Y-%m-%d %H:%M:%fZ','now')) ON CONFLICT(id) DO UPDATE SET value=excluded.value", string(encoded)); err != nil {
+				if _, err := tx.ExecContext(ctx, "DELETE FROM _params WHERE id = 'hosted_owner_id'"); err != nil {
+					return fmt.Errorf("clear legacy hosted owner id: %w", err)
+				}
+				if _, err := tx.ExecContext(ctx, "INSERT INTO _params(id, value, created, updated) VALUES(?, ?, strftime('%Y-%m-%d %H:%M:%fZ','now'), strftime('%Y-%m-%d %H:%M:%fZ','now')) ON CONFLICT(id) DO UPDATE SET value=excluded.value", appserver.HostedOwnerIDParamKey, string(encoded)); err != nil {
 					return fmt.Errorf("reconcile hosted owner id: %w", err)
 				}
 			}
+		}
+	}
+	if hasSuperusers, err := tableExists(ctx, tx, "_superusers"); err == nil && hasSuperusers {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM _superusers"); err != nil {
+			return fmt.Errorf("clear superusers: %w", err)
+		}
+	}
+	if hasArtifacts, err := tableExists(ctx, tx, "crew_artifacts"); err == nil && hasArtifacts {
+		if _, err := tx.ExecContext(ctx, "UPDATE crew_artifacts SET token='', status='revoked' WHERE token<>'' OR status='published'"); err != nil {
+			return fmt.Errorf("revoke published artifacts: %w", err)
 		}
 	}
 
@@ -418,12 +506,20 @@ func (p Platform) stagePortableV1(ctx context.Context, dir, input, job string, m
 	conn.Close()
 	db.Close()
 
-	// Install all local storage files atomically into projectDir/storage.
-	extractedStorage := filepath.Join(extracted.LocalDir, "storage")
+	// Install only verified attachment originals into projectDir/storage.
 	destStorage := filepath.Join(filepath.Dir(p.Project), "storage")
-	if st, err := os.Stat(extractedStorage); err == nil && st.IsDir() {
-		if err := installDirectoryTree(extractedStorage, destStorage); err != nil {
-			return err
+	if hasAttachments && len(files) > 0 {
+		srcDir := filepath.Join(extracted.LocalDir, "storage", collection)
+		dstDir := filepath.Join(destStorage, collection)
+		for _, f := range files {
+			src := filepath.Join(srcDir, filepath.FromSlash(f.Path))
+			dst := filepath.Join(dstDir, filepath.FromSlash(f.Path))
+			if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+				return err
+			}
+			if err := copyFileAtomic(src, dst, 0600); err != nil {
+				return err
+			}
 		}
 	}
 

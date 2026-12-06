@@ -62,18 +62,36 @@ func duration(name, fallback string) (time.Duration, error) {
 	return d, nil
 }
 
+func firstEnv(names ...string) string {
+	for _, n := range names {
+		if v := os.Getenv(n); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func fromEnvironment() (*service, error) {
-	s := &service{app: os.Getenv("CREW_DROP_APP_ID"), root: env("NIBRUN_DATA_DIR", "/app/data"), fileReplica: os.Getenv("CREW_DROP_FILE_REPLICA"), bucket: os.Getenv("CREW_DROP_BUCKET"), region: os.Getenv("AWS_REGION"), domain: os.Getenv("POCKETCONTEXT_DOMAIN"), backend: env("CREW_DROP_BACKEND_ADDR", "127.0.0.1:18080"), bootstrap: os.Getenv("CREW_DROP_BOOTSTRAP") == "1",
-		changed: make(chan struct{}), gates: map[string]chan struct{}{}, phases: map[string]time.Time{"process_start": time.Now().UTC()}, lifecycle: make(chan struct{}, 1), dataState: "starting", replicaState: "pending"}
+	s := &service{
+		app:         firstEnv("DROP_APP_ID", "CREW_DROP_APP_ID"),
+		root:        env("NIBRUN_DATA_DIR", "/app/data"),
+		fileReplica: os.Getenv("CREW_DROP_FILE_REPLICA"),
+		bucket:      firstEnv("DROP_REPLICA_BUCKET", "CREW_DROP_BUCKET"),
+		region:      os.Getenv("AWS_REGION"),
+		domain:      firstEnv("DROP_DOMAIN", "POCKETCONTEXT_DOMAIN"),
+		backend:     env("CREW_DROP_BACKEND_ADDR", "127.0.0.1:18080"),
+		bootstrap:   firstEnv("DROP_BOOTSTRAP", "CREW_DROP_BOOTSTRAP") == "1",
+		changed:     make(chan struct{}), gates: map[string]chan struct{}{}, phases: map[string]time.Time{"process_start": time.Now().UTC()}, lifecycle: make(chan struct{}, 1), dataState: "starting", replicaState: "pending",
+	}
 	if !appID.MatchString(s.app) || !filepath.IsAbs(s.root) {
-		return nil, errors.New("valid CREW_DROP_APP_ID and absolute NIBRUN_DATA_DIR required")
+		return nil, errors.New("valid DROP_APP_ID and absolute NIBRUN_DATA_DIR required")
 	}
 	if s.fileReplica != "" && !filepath.IsAbs(s.fileReplica) {
 		return nil, errors.New("CREW_DROP_FILE_REPLICA must be absolute")
 	}
 	s.localOnly = dropfiles.LocalOnly()
 	if !s.localOnly && s.fileReplica == "" && (s.bucket == "" || s.region == "") {
-		return nil, errors.New("CREW_DROP_BUCKET and AWS_REGION required")
+		return nil, errors.New("DROP_REPLICA_BUCKET and AWS_REGION required")
 	}
 	token := os.Getenv("NIBRUN_HOOK_TOKEN")
 	if token == "" {
@@ -85,7 +103,8 @@ func fromEnvironment() (*service, error) {
 	if err != nil || number == 0 {
 		return nil, errors.New("NIBRUN_HOOK_PORT must be a TCP port between 1 and 65535")
 	}
-	s.hookAddress = net.JoinHostPort("", port)
+	// Restrict the hook/control listener to loopback; vsock 51008 forwards to 127.0.0.1.
+	s.hookAddress = net.JoinHostPort("127.0.0.1", port)
 	// Local smoke tests restrict the listener to loopback on the runner-selected port.
 	if addr := os.Getenv("CREW_DROP_HOOK_ADDR"); addr != "" {
 		_, addrPort, err := net.SplitHostPort(addr)
@@ -114,11 +133,23 @@ func fromEnvironment() (*service, error) {
 	s.proxy = &httputil.ReverseProxy{ModifyResponse: s.durableResponse, ErrorHandler: proxyError, Rewrite: func(p *httputil.ProxyRequest) {
 		p.SetURL(target)
 		p.Out.Host = p.In.Host
+		// Preserve the real client IP from Cloudflare ONLY when the connection
+		// arrives from NibRunner's private host-side TAP subnet (10.201.0.0/16)
+		// and the reported client IP is a valid global unicast address.
+		peerHost, _, _ := net.SplitHostPort(p.In.RemoteAddr)
+		clientIP := peerHost
+		if peerIP := net.ParseIP(peerHost).To4(); peerIP != nil && peerIP[0] == 10 && peerIP[1] == 201 {
+			if cf := strings.TrimSpace(p.In.Header.Get("CF-Connecting-IP")); cf != "" {
+				if parsed := net.ParseIP(cf); parsed != nil && parsed.IsGlobalUnicast() && !parsed.IsPrivate() {
+					clientIP = parsed.String()
+				}
+			}
+		}
 		for _, h := range []string{"CF-Connecting-IP", "X-Real-IP", "True-Client-IP", "Forwarded", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-For"} {
 			p.Out.Header.Del(h)
 		}
-		if ip, _, err := net.SplitHostPort(p.In.RemoteAddr); err == nil {
-			p.Out.Header.Set("X-Forwarded-For", ip)
+		if clientIP != "" {
+			p.Out.Header.Set("X-Forwarded-For", clientIP)
 		}
 	}}
 	return s, nil

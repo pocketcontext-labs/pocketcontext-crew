@@ -38,12 +38,12 @@ func testService(t *testing.T) *service {
 
 func TestRunnerHookConfiguration(t *testing.T) {
 	s := testService(t)
-	if s.hookAddress != ":8081" {
+	if s.hookAddress != "127.0.0.1:8081" {
 		t.Fatal(s.hookAddress)
 	}
 	t.Setenv("NIBRUN_HOOK_PORT", "9091")
 	s, err := fromEnvironment()
-	if err != nil || s.hookAddress != ":9091" {
+	if err != nil || s.hookAddress != "127.0.0.1:9091" {
 		t.Fatalf("custom hook address: %v", err)
 	}
 	t.Setenv("CREW_DROP_HOOK_ADDR", "127.0.0.1:9090")

@@ -23,16 +23,21 @@ func runDrop(args []string) (bool, int) {
 			return true, 2
 		}
 		err := json.NewEncoder(os.Stdout).Encode(map[string]any{
-			"schema":    "drop.manifest/v1",
-			"app":       "crew",
-			"version":   buildinfo.Version,
-			"http_port": 8080,
-			"hook_port": 8081,
-			"health":    "tcp",
-			"hooks":     []string{"suspend", "resume", "terminate"},
-			"requires":  []string{"persistent_volume", "verified_owner_email", "sign_in_email"},
-			"optional":  []string{"s3_replica", "platform_backup_v1", "identity_login_v1"},
-			"minimum":   map[string]int{"memory_mib": 512, "cpu_quarters": 1, "disk_mib": 1024},
+			"schema":              "drop.manifest/v1",
+			"app":                 "crew",
+			"display_name":        "PocketContext Crew",
+			"summary":             "Notes, tasks and human review.",
+			"version":             buildinfo.Version,
+			"env_contract":        "drop/v2",
+			"readiness_path":      "/up",
+			"identity_login_path": "/api/drop/sign-in",
+			"http_port":           8080,
+			"hook_port":           8081,
+			"health":              "tcp",
+			"hooks":               []string{"suspend", "resume", "terminate"},
+			"requires":            []string{"persistent_volume", "verified_owner_email", "sign_in_email"},
+			"optional":            []string{"s3_replica", "platform_backup_v1", "identity_login_v1"},
+			"minimum":             map[string]int{"memory_mib": 512, "cpu_quarters": 1, "disk_mib": 1024},
 		})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)

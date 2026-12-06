@@ -34,8 +34,17 @@ type s3Objects struct {
 	prefix      string
 }
 
+func firstEnv(names ...string) string {
+	for _, n := range names {
+		if v := os.Getenv(n); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func LocalOnly() bool {
-	return appID.MatchString(os.Getenv("CREW_DROP_APP_ID")) && os.Getenv("CREW_DROP_BUCKET") == "" &&
+	return appID.MatchString(firstEnv("DROP_APP_ID", "CREW_DROP_APP_ID")) && firstEnv("DROP_REPLICA_BUCKET", "CREW_DROP_BUCKET") == "" &&
 		os.Getenv("CREW_DROP_FILE_REPLICA") == "" && os.Getenv(EnvHostEndpoint) == "" &&
 		os.Getenv("AWS_ROLE_ARN") == "" && os.Getenv("AWS_WEB_IDENTITY_TOKEN_FILE") == ""
 }
@@ -43,7 +52,7 @@ func LocalOnly() bool {
 // FromEnvironment constructs clients without opening the token file or contacting AWS.
 // Ordinary Crew installations continue to use their configured PocketBase filesystem.
 func FromEnvironment() (Objects, error) {
-	id, bucket := os.Getenv("CREW_DROP_APP_ID"), os.Getenv("CREW_DROP_BUCKET")
+	id, bucket := firstEnv("DROP_APP_ID", "CREW_DROP_APP_ID"), firstEnv("DROP_REPLICA_BUCKET", "CREW_DROP_BUCKET")
 	if root := os.Getenv("CREW_DROP_FILE_REPLICA"); root != "" {
 		if !appID.MatchString(id) || !filepath.IsAbs(root) || bucket != "" {
 			return nil, errors.New("local Drop files require an absolute CREW_DROP_FILE_REPLICA, literal app ID and no AWS bucket")
@@ -54,7 +63,7 @@ func FromEnvironment() (Objects, error) {
 		return nil, nil
 	}
 	if !appID.MatchString(id) || bucket == "" {
-		return nil, errors.New("Drop file storage requires a literal CREW_DROP_APP_ID and CREW_DROP_BUCKET")
+		return nil, errors.New("Drop file storage requires a literal DROP_APP_ID and DROP_REPLICA_BUCKET")
 	}
 	endpoint, err := HostEndpoint()
 	if err != nil {

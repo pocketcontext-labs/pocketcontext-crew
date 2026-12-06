@@ -5,7 +5,6 @@ package client
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -13,7 +12,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -34,9 +32,12 @@ func serveDropBackend(ctx context.Context, mode string, submitCode func(string) 
 	if mode != "local" && mode != "new" && mode != "recovered" {
 		return errors.New("invalid Drop backend boot mode")
 	}
-	appID := os.Getenv("CREW_DROP_APP_ID")
+	appID := os.Getenv("DROP_APP_ID")
+	if appID == "" {
+		appID = os.Getenv("CREW_DROP_APP_ID")
+	}
 	if !dropAppID.MatchString(appID) {
-		return errors.New("invalid CREW_DROP_APP_ID")
+		return errors.New("invalid DROP_APP_ID")
 	}
 	root := os.Getenv("NIBRUN_DATA_DIR")
 	if root == "" {
@@ -104,17 +105,17 @@ func serveDropBackend(ctx context.Context, mode string, submitCode func(string) 
 	if err != nil {
 		return err
 	}
-	// Keep Core's socket directory and SQLite paths physically on the volume.
-	// Only the generated code and reader are rebuilt for this backend process.
-	runtimeDir, err := freshDropAssetDirectory(filepath.Dir(p.Cache))
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(runtimeDir)
 	proxy := &appserver.HostedProxy{Header: appserver.HostedProxyXForwardedFor, Networks: []netip.Prefix{netip.PrefixFrom(ap.Addr(), ap.Addr().BitLen())}}
-	domain := os.Getenv("POCKETCONTEXT_DOMAIN")
+	domain := os.Getenv("DROP_DOMAIN")
+	if domain == "" {
+		domain = os.Getenv("POCKETCONTEXT_DOMAIN")
+	}
+	identityRaw := os.Getenv("DROP_IDENTITY_LOGIN")
+	if identityRaw == "" {
+		identityRaw = os.Getenv("POCKETCONTEXT_IDENTITY_LOGIN")
+	}
 	identityLogin, err := appserver.ParseHostedIdentityLogin(
-		os.Getenv("POCKETCONTEXT_IDENTITY_LOGIN"), strings.TrimPrefix(appID, "d-"), "https://"+domain+"/",
+		identityRaw, strings.TrimPrefix(appID, "d-"), "https://"+domain+"/",
 	)
 	if err != nil {
 		return err
@@ -130,48 +131,6 @@ func serveDropBackend(ctx context.Context, mode string, submitCode func(string) 
 		},
 		HostedInit: init, HostedRestore: mode == "recovered",
 	})
-}
-
-// Core places executable assets in the sibling "app" and accepts a .complete
-// marker on re-use. After an unclean guest stop the marker can coexist with
-// zero-byte JavaScript. Select an empty process directory before Core unpacks.
-func freshDropAssetDirectory(crewDir string) (string, error) {
-	tmp, err := os.MkdirTemp("", "crew-runtime-")
-	if err != nil {
-		return "", err
-	}
-	ok := false
-	defer func() {
-		if !ok {
-			os.RemoveAll(tmp)
-		}
-	}()
-	link := filepath.Join(crewDir, "."+filepath.Base(tmp))
-	if err := os.Symlink(tmp, link); err != nil {
-		return "", err
-	}
-	defer os.Remove(link)
-	app := filepath.Join(crewDir, "app")
-	info, err := os.Lstat(app)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", err
-	}
-	if info != nil && info.IsDir() {
-		// Preserve a previous build's real cache for diagnosis. Current builds
-		// replace only a symlink and never follow or remove its old target.
-		legacy, err := os.MkdirTemp(crewDir, ".prior-code-")
-		if err != nil {
-			return "", err
-		}
-		if err := os.Rename(app, filepath.Join(legacy, "app")); err != nil {
-			return "", err
-		}
-	}
-	if err := os.Rename(link, app); err != nil {
-		return "", err
-	}
-	ok = true
-	return tmp, nil
 }
 
 func bindDropDatabase(app core.App, appID string, initialize bool) error {
@@ -269,7 +228,7 @@ func prepareDropBoot(p *appserver.Project, appID, mode string) (bool, error) {
 		}
 	}
 	if snapshot {
-		matches, err := matchesCoreSnapshotState(p)
+		matches, err := p.MatchesSnapshotState()
 		if err != nil {
 			return false, err
 		}
@@ -284,35 +243,6 @@ func prepareDropBoot(p *appserver.Project, appID, mode string) (bool, error) {
 		}
 	}
 	return false, nil
-}
-
-// Core v0.3.0 also uses size and mtime to identify its last atomic write-back.
-// Reading this small file avoids hashing or copying a healthy database on restart.
-func matchesCoreSnapshotState(p *appserver.Project) (bool, error) {
-	var state struct {
-		Base *struct {
-			Size  int64     `json:"size"`
-			Mtime time.Time `json:"mtime"`
-		} `json:"base"`
-	}
-	b, err := os.ReadFile(filepath.Join(p.LiveDir(), "state.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if err := json.Unmarshal(b, &state); err != nil {
-		return false, fmt.Errorf("read Core working-copy state: %w", err)
-	}
-	if state.Base == nil {
-		return false, nil
-	}
-	info, err := os.Stat(p.DB)
-	if err != nil {
-		return false, err
-	}
-	return info.Size() == state.Base.Size && info.ModTime().Equal(state.Base.Mtime), nil
 }
 
 func regularDropFile(path string) (bool, error) {
