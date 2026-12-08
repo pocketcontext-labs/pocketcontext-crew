@@ -1,4 +1,5 @@
 import WorkspaceCopies from "./WorkspaceCopies";
+import CustomDomainSettings from "./CustomDomainSettings";
 import { agentTapSettingsHash } from "./itemLink";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { languages, t, useLanguage, setLanguage, type Language } from "./i18n";
@@ -298,6 +299,8 @@ export default function Settings({
           </li>
         </ul>
       </section>
+
+      {serverVersion?.workspaceCopies && <CustomDomainSettings />}
 
       {serverVersion?.workspaceCopies && <WorkspaceCopies />}
 

@@ -3,6 +3,7 @@ package crewruntime
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -754,6 +755,12 @@ func crewReadHandler(e *core.RequestEvent) error {
 			return err
 		}
 		return e.JSON(http.StatusOK, res)
+	}
+	if col == "custom_domain" {
+		return e.JSON(http.StatusOK, map[string]any{
+			"hostname":   strings.ToLower(strings.TrimSuffix(strings.TrimSpace(os.Getenv("DROP_CUSTOM_DOMAIN")), ".")),
+			"manage_url": strings.TrimSpace(os.Getenv("DROP_APP_MANAGE_URL")),
+		})
 	}
 	if !slices.Contains(crewCollectionNames, col) {
 		return badRequestErr("Unknown collection")
