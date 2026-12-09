@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { crewApi, val, type Row } from "./crewApi";
 import { t } from "./i18n";
 import { connectSectionHash } from "./itemLink";
+import { Switch } from "./components/ui/primitives";
 import "./agentStartup.css";
 
 type Startup = { agent: Row; config?: Row; mapping?: Row; paused: boolean };
@@ -71,12 +72,15 @@ export default function AgentStartupSettings({ agent, onConfigured }: {
   }
   return (
     <section className="crew-agent-start" aria-label={t("Automatic startup")}>
-      <label className="crew-startup-toggle">
+      <div className="crew-startup-toggle">
         <span>{t("Automatic startup")}</span>
-        <input type="checkbox" role="switch" checked={available && configured}
+        <Switch
+          checked={available && configured}
           disabled={!available || busy || choosing}
-          onChange={() => mapped ? void save(!configured) : setChoosing(true)} />
-      </label>
+          aria-label={t("Automatic startup")}
+          onCheckedChange={() => (mapped ? void save(!configured) : setChoosing(true))}
+        />
+      </div>
       {!state && !error && <p role="status">{t("Loading startup settings…")}</p>}
       {state && <>
         {available && <p>{t("Integration: {host}", { host })}</p>}

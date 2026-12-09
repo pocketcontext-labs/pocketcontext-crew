@@ -191,6 +191,11 @@ const proseComponents: ComponentProps<typeof ReactMarkdown>["components"] = {
   // Same-item attachments only; external images never load.
   img: ({ src, alt }) => <ProseImage src={src} alt={alt} />,
   a: ({ children, href }) => <ProseAnchor href={href}>{children}</ProseAnchor>,
+  table: ({ node: _node, children, ...props }) => (
+    <div className="crew-table-wrap">
+      <table {...props}>{children}</table>
+    </div>
+  ),
   // Review markup blocks (0.38.0) arrive as sections marked by the plugin;
   // any other section (GFM footnotes) stays one. No attribute of the markup
   // reaches the DOM.

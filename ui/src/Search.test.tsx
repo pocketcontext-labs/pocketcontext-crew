@@ -371,7 +371,7 @@ describe("opening results", () => {
     fireEvent.click(
       within(screen.getByRole("group", { name: "Agents" })).getByRole("option"),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Edit agent" });
+    const dialog = await screen.findByRole("dialog", { name: "Agent" });
     expect(within(dialog).getByDisplayValue("Network")).toBeTruthy();
     // Opened with its link since 0.32.0, so closing returns to the page.
     expect(location.hash).toMatch(/^#\/agents\/[a-z0-9]{15}$/);

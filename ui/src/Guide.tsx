@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState, type ReactNode } from "react";
+import { ArrowUpRight } from "lucide-react";
 import { HelpModeContext } from "./Help";
 import {
   glossaryTopics,
@@ -26,7 +27,6 @@ const pageViews: Record<HelpPageTopic, View> = {
   search: "search",
 };
 
-// Built at render time so a language switch applies at once.
 const flow = (): { title: string; detail: string }[] => [
   {
     title: t("You create a task"),
@@ -50,7 +50,6 @@ const flow = (): { title: string; detail: string }[] => [
   },
 ];
 
-/** What follows "Agents must be connected first." for each kind of install. */
 const connectFirst = (mode: HelpMode): string =>
   ({
     mcp: t(
@@ -76,13 +75,21 @@ function Entry({
   return (
     <div
       id={guideAnchor(topic)}
-      className={
-        topic === current ? "crew-guide-entry current" : "crew-guide-entry"
-      }
+      className={`pc-card p-4 space-y-1.5 transition-colors ${
+        topic === current
+          ? "current border-[var(--pc-accent)] bg-[var(--pc-accent-soft)]/35"
+          : ""
+      }`}
     >
-      <h3>{entry.name}</h3>
-      <p>{textFor(entry.what, mode)}</p>
-      <p>{textFor(entry.action, mode)}</p>
+      <h3 className="text-sm font-semibold text-[var(--pc-text)] m-0">
+        {entry.name}
+      </h3>
+      <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] m-0 leading-relaxed">
+        {textFor(entry.what, mode)}
+      </p>
+      <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] m-0 leading-relaxed">
+        {textFor(entry.action, mode)}
+      </p>
       {children}
     </div>
   );
@@ -102,103 +109,159 @@ export default function Guide() {
       : document.querySelector(".crew-app");
     target?.scrollIntoView?.({ block: "start" });
   }, [topic]);
+
   return (
-    <div className="crew-guide">
-      <section aria-labelledby="guide-how">
-        <h2 id="guide-how">{t("How Crew works")}</h2>
-        <ol className="crew-guide-flow">
+    <div className="space-y-6">
+      <section className="pc-card p-5 sm:p-6 space-y-4" aria-labelledby="guide-how">
+        <h2 id="guide-how" className="text-base font-semibold m-0">
+          {t("How Crew works")}
+        </h2>
+        <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 m-0 p-0 list-none">
           {flow().map((step, index) => (
-            <li key={step.title}>
-              <b aria-hidden="true">{index + 1}</b>
-              <strong>{step.title}</strong>
-              <span>{step.detail}</span>
+            <li
+              key={step.title}
+              className="rounded-xl border border-[var(--pc-border)] bg-[var(--pc-surface-subtle)]/50 p-3.5 space-y-1.5"
+            >
+              <span
+                aria-hidden="true"
+                className="w-6 h-6 rounded-full bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] text-xs font-bold grid place-items-center"
+              >
+                {index + 1}
+              </span>
+              <strong className="block text-sm font-semibold text-[var(--pc-text)]">
+                {step.title}
+              </strong>
+              <span className="block text-xs text-[var(--pc-text-muted)] leading-relaxed">
+                {step.detail}
+              </span>
             </li>
           ))}
         </ol>
       </section>
-      <section aria-labelledby="guide-know">
-        <h2 id="guide-know">{t("Good to know")}</h2>
-        <ul className="crew-guide-facts">
+
+      <section className="pc-card p-5 sm:p-6 space-y-3" aria-labelledby="guide-know">
+        <h2 id="guide-know" className="text-base font-semibold m-0">
+          {t("Good to know")}
+        </h2>
+        <ul className="space-y-2.5 text-sm text-[var(--pc-text-muted)] m-0 pl-5 list-disc">
           <li>
-            <strong>{t("Approving never sends or publishes anything.")}</strong>{" "}
+            <strong className="text-[var(--pc-text)]">
+              {t("Approving never sends or publishes anything.")}
+            </strong>{" "}
             {t(
               "It records your decision. Anything outside Crew, you do yourself.",
             )}
           </li>
           <li>
-            <strong>{t("Crew doesn't run agents.")}</strong>{" "}
+            <strong className="text-[var(--pc-text)]">
+              {t("Crew doesn't run agents.")}
+            </strong>{" "}
             {t(
               "They run on your own platform or computer; Crew holds their tasks and notes.",
             )}
           </li>
           <li>
-            <strong>{t("Agents must be connected first.")}</strong>{" "}
+            <strong className="text-[var(--pc-text)]">
+              {t("Agents must be connected first.")}
+            </strong>{" "}
             {connectFirst(mode)}
           </li>
           <li>
-            <strong>{t("History is kept.")}</strong>{" "}
+            <strong className="text-[var(--pc-text)]">
+              {t("History is kept.")}
+            </strong>{" "}
             {t(
               "Items are archived rather than deleted, and you can restore them.",
             )}
           </li>
         </ul>
       </section>
-      <section aria-labelledby="guide-sessions">
-        <h2 id="guide-sessions">{t("Project agents and coding sessions")}</h2>
-        <ul className="crew-guide-facts">
+
+      <section
+        className="pc-card p-5 sm:p-6 space-y-3"
+        aria-labelledby="guide-sessions"
+      >
+        <h2 id="guide-sessions" className="text-base font-semibold m-0">
+          {t("Project agents and coding sessions")}
+        </h2>
+        <ul className="space-y-2.5 text-sm text-[var(--pc-text-muted)] m-0 pl-5 list-disc">
           <li>
-            <strong>{t("One agent per project.")}</strong>{" "}
-            {t("Create an agent and name it after the project. You can start it in a connected chat.")}
+            <strong className="text-[var(--pc-text)]">
+              {t("One agent per project.")}
+            </strong>{" "}
+            {t(
+              "Create an agent and name it after the project. You can start it in a connected chat.",
+            )}
           </li>
           <li>
-            <strong>{t("Its queue is its Ready tasks.")}</strong>{" "}
+            <strong className="text-[var(--pc-text)]">
+              {t("Its queue is its Ready tasks.")}
+            </strong>{" "}
             {t(
               "Assign tasks to it and set them Ready; those are what its sessions work on.",
             )}
           </li>
           <li>
-            <strong>{t("Start a session from its card.")}</strong>{" "}
+            <strong className="text-[var(--pc-text)]">
+              {t("Start a session from its card.")}
+            </strong>{" "}
             {t(
               "Copy the instructions from the agent card and paste them into a chat connected to Crew. Open the card menu to see the steps again.",
             )}
           </li>
           <li>
-            <strong>{t("Its instructions are saved in Crew.")}</strong>{" "}
+            <strong className="text-[var(--pc-text)]">
+              {t("Its instructions are saved in Crew.")}
+            </strong>{" "}
             {t(
               "Open Show full instructions to edit them by hand, see their history or restore the default. To change more than a line, use Rewrite with an agent: it copies a prompt for an agent conversation that saves only after you approve.",
             )}
           </li>
           <li>
-            <strong>{t("A session claims one task for 2 hours.")}</strong>{" "}
+            <strong className="text-[var(--pc-text)]">
+              {t("A session claims one task for 2 hours.")}
+            </strong>{" "}
             {t(
               "It renews the claim while it works, and a second session can't take the same task.",
             )}
           </li>
           <li>
-            <strong>{t("An expired claim can be released.")}</strong>{" "}
+            <strong className="text-[var(--pc-text)]">
+              {t("An expired claim can be released.")}
+            </strong>{" "}
             {t(
               "If a session stops, its task shows Claim expired. Open it and use Release claim to put it back in To do.",
             )}
           </li>
         </ul>
       </section>
-      <section aria-labelledby="guide-pages">
-        <h2 id="guide-pages">{t("What each page is for")}</h2>
-        <div className="crew-guide-entries">
-          {pageTopics.map((page) => (
-            <Entry key={page} topic={page} current={topic}>
-              <a href={viewHashes[pageViews[page]]}>
-                {t("Open {page}", { page: helpContent[page].name })}
+
+      <section className="space-y-3" aria-labelledby="guide-pages">
+        <h2 id="guide-pages" className="text-base font-semibold m-0">
+          {t("Pages")}
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {pageTopics.map((item) => (
+            <Entry key={item} topic={item} current={topic}>
+              <a
+                href={viewHashes[pageViews[item]]}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--pc-accent)] hover:underline pt-1"
+              >
+                {t("Open {name}", { name: helpContent[item].name })}
+                <ArrowUpRight size={13} />
               </a>
             </Entry>
           ))}
         </div>
       </section>
-      <section aria-labelledby="guide-words">
-        <h2 id="guide-words">{t("Words used in Crew")}</h2>
-        <div className="crew-guide-entries">
-          {glossaryTopics.map((word) => (
-            <Entry key={word} topic={word} current={topic} />
+
+      <section className="space-y-3" aria-labelledby="guide-words">
+        <h2 id="guide-words" className="text-base font-semibold m-0">
+          {t("Words Crew uses")}
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {glossaryTopics.map((item) => (
+            <Entry key={item} topic={item} current={topic} />
           ))}
         </div>
       </section>

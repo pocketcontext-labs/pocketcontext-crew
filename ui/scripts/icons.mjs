@@ -18,17 +18,20 @@ import { chromium } from "playwright";
 
 const ui = fileURLToPath(new URL("..", import.meta.url));
 const master = readFileSync(`${ui}src/assets/brand/favicon.svg`, "utf8");
-const ink = "#0d1712";
+const ink = "#275d45";
 
-// The maskable icon keeps the mark inside the central 80% circle (radius 410
-// of 1024): the mark spans x 192–832, y 156–860 around (512, 508), its farthest
-// point 437 from there, so it is scaled by 0.86 and centred on the ink field.
-const maskable = master.replace(
-  /(<rect width="1024" height="1024" fill="#0d1712"\/>)([\s\S]*)(<\/svg>)/,
-  (_, bg, mark, end) =>
-    `${bg}\n  <g transform="translate(512 512) scale(0.86) translate(-512 -508)">${mark}</g>\n${end}`,
+// Extract the inner white glyphs from the 32×32 rounded master SVG so opaque
+// platform PNGs (iOS home-screen, PWA icons, maskable icon) fill the full
+// square canvas with #275d45 while browser tabs keep the rounded corners.
+const innerMatch = master.match(
+  /<rect\s+x="2"\s+y="2"\s+width="28"\s+height="28"\s+rx="8"\s+fill="#275d45"\s*\/>([\s\S]*?)<\/svg>/,
 );
-if (maskable === master) throw new Error("master no longer starts with the full-bleed ink rect");
+if (!innerMatch) {
+  throw new Error("master favicon.svg must start with the 28×28 #275d45 rounded rect");
+}
+const innerMark = innerMatch[1].trim();
+const opaqueMaster = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="1024" height="1024">\n  <rect width="32" height="32" fill="${ink}" />\n  <g transform="translate(16 16) scale(1.12) translate(-16 -16)">\n    ${innerMark}\n  </g>\n</svg>`;
+const maskable = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="1024" height="1024">\n  <rect width="32" height="32" fill="${ink}" />\n  <g transform="translate(16 16) scale(0.8) translate(-16 -16)">\n    ${innerMark}\n  </g>\n</svg>`;
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -89,7 +92,7 @@ function ico(size, pngData) {
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
-async function render(svg, size) {
+async function render(svg, size, requireOpaque = true) {
   const pixels = await page.evaluate(
     async ({ svg, size }) => {
       const img = new Image();
@@ -104,17 +107,19 @@ async function render(svg, size) {
     },
     { svg, size },
   );
-  for (let i = 3; i < pixels.length; i += 4)
-    if (pixels[i] !== 255) throw new Error(`master is not opaque at ${size}px`);
+  if (requireOpaque) {
+    for (let i = 3; i < pixels.length; i += 4)
+      if (pixels[i] !== 255) throw new Error(`master is not opaque at ${size}px`);
+  }
   return Uint8Array.from(pixels);
 }
 
 const files = {
-  "apple-touch-icon.png": png(180, await render(master, 180), false),
-  "icon-192.png": png(192, await render(master, 192), false),
-  "icon-512.png": png(512, await render(master, 512), false),
-  "icon-maskable-512.png": png(512, await render(maskable, 512), false),
-  "favicon.ico": ico(32, png(32, await render(master, 32), true)),
+  "apple-touch-icon.png": png(180, await render(opaqueMaster, 180, true), false),
+  "icon-192.png": png(192, await render(opaqueMaster, 192, true), false),
+  "icon-512.png": png(512, await render(opaqueMaster, 512, true), false),
+  "icon-maskable-512.png": png(512, await render(maskable, 512, true), false),
+  "favicon.ico": ico(32, png(32, await render(master, 32, false), true)),
 };
 await browser.close();
 

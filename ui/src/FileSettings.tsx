@@ -10,6 +10,7 @@ import { crewApi, val, type Row } from "./crewApi";
 import { parseInstant, RelativeTime } from "./relativeTime";
 import { t } from "./i18n";
 import { itemPath } from "./itemLink";
+import { Button } from "./components/ui/primitives";
 import "./upload.css";
 
 const GIB = 1024 ** 3;
@@ -161,9 +162,13 @@ export default function FileSettings({
     const title = parent ? val(parent, "title") : "";
     const state = val(link, "state");
     return (
-      <li key={link.id}>
-        <div>
+      <li
+        key={link.id}
+        className="flex items-center justify-between gap-3 py-2.5 border-b border-[var(--pc-border)] last:border-b-0"
+      >
+        <div className="min-w-0 space-y-0.5">
           <a
+            className="text-sm font-medium text-[var(--pc-accent)] hover:underline block truncate"
             href={itemPath(
               kind,
               parent ?? { id: val(link, "parent"), revision: 0 },
@@ -171,7 +176,7 @@ export default function FileSettings({
           >
             {title || (kind === "note" ? t("A note") : t("A task"))}
           </a>
-          <small>
+          <small className="block text-xs text-[var(--pc-text-muted)]">
             {stateLabels[state] ? t(stateLabels[state]) : state} ·{" "}
             <RelativeTime value={val(link, "created")} prefix={t("created ")} /> ·{" "}
             <RelativeTime
@@ -190,8 +195,9 @@ export default function FileSettings({
           </small>
         </div>
         {state === "active" && (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             disabled={busy === link.id}
             onClick={() => void revoke(link)}
             aria-label={t("Revoke upload link for {title}", {
@@ -199,7 +205,7 @@ export default function FileSettings({
             })}
           >
             {t("Revoke")}
-          </button>
+          </Button>
         )}
       </li>
     );
@@ -208,24 +214,36 @@ export default function FileSettings({
   return (
     <section
       id={fileSettingsId}
-      className="crew-file-settings"
+      className="crew-file-settings space-y-4"
       aria-labelledby="crew-file-settings-title"
       tabIndex={-1}
     >
-      <h2 id="crew-file-settings-title">{t("Files")}</h2>
-      {loadError && <p role="alert">{loadError}</p>}
-      {notice && <p role="status">{notice}</p>}
+      <h2 id="crew-file-settings-title" className="text-base font-semibold m-0">
+        {t("Files")}
+      </h2>
+      {loadError && (
+        <p role="alert" className="crew-alert m-0">
+          {loadError}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="crew-notice m-0">
+          {notice}
+        </p>
+      )}
       {settings && (
-        <>
-          <h3>{t("Storage")}</h3>
-          <p>
-            {t("{used} of {max} used", {
-              used: formatBytes(used),
-              max: formatBytes(max),
-            })}
-          </p>
+        <div className="space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-sm font-medium m-0">{t("Storage")}</h3>
+            <p className="text-xs text-[var(--pc-text-muted)] m-0 tabular-nums">
+              {t("{used} of {max} used", {
+                used: formatBytes(used),
+                max: formatBytes(max),
+              })}
+            </p>
+          </div>
           <div
-            className={`crew-storage-bar${share >= 1 ? " crew-storage-full" : ""}`}
+            className={`crew-storage-bar h-2 w-full rounded-full bg-[var(--pc-surface-subtle)] overflow-hidden border border-[var(--pc-border)]${share >= 1 ? " crew-storage-full" : ""}`}
             role="meter"
             aria-label={t("Storage used")}
             aria-valuemin={0}
@@ -236,12 +254,22 @@ export default function FileSettings({
               max: formatBytes(max),
             })}
           >
-            <span style={{ width: `${share * 100}%` }} />
+            <span
+              className="block h-full rounded-full transition-all"
+              style={{
+                width: `${share * 100}%`,
+                backgroundColor: share >= 1 ? "var(--pc-danger)" : "var(--pc-accent)",
+              }}
+            />
           </div>
-          <form className="crew-storage-form" onSubmit={(e) => void save(e)}>
-            <label>
-              {t("Storage limit (GB)")}
+          <form
+            className="crew-storage-form flex flex-wrap items-end gap-3"
+            onSubmit={(e) => void save(e)}
+          >
+            <label className="block space-y-1.5 text-sm font-medium w-44">
+              <span>{t("Storage limit (GB)")}</span>
               <input
+                className="pc-input"
                 inputMode="decimal"
                 value={limit}
                 onChange={(e) => setLimit(e.target.value)}
@@ -249,49 +277,63 @@ export default function FileSettings({
                 aria-describedby="crew-storage-note"
               />
             </label>
-            <button className="crew-primary" type="submit" disabled={busy === "limit"}>
+            <Button
+              variant="primary"
+              className="crew-primary"
+              type="submit"
+              disabled={busy === "limit"}
+            >
               {t("Save limit")}
-            </button>
+            </Button>
           </form>
-          {limitError && <p role="alert">{limitError}</p>}
-          <p id="crew-storage-note">
+          {limitError && (
+            <p role="alert" className="crew-alert m-0">
+              {limitError}
+            </p>
+          )}
+          <p id="crew-storage-note" className="text-xs text-[var(--pc-text-muted)] m-0 leading-relaxed">
             {t(
               "From 1 MB to 1 TB. Archived files count too: Crew never deletes files. A limit below what is used deletes nothing; new files are refused until you raise it.",
             )}
           </p>
-        </>
+        </div>
       )}
       {links && (
-        <>
-          <h3>{t("Upload links")}</h3>
-          <p>
+        <div className="space-y-2.5 pt-3 border-t border-[var(--pc-border)]">
+          <h3 className="text-sm font-medium m-0">{t("Upload links")}</h3>
+          <p className="text-xs text-[var(--pc-text-muted)] m-0 leading-relaxed">
             {t(
               "Create a link from a task or note. Each link works once and is shown only when it is created.",
             )}
           </p>
           {active.length ? (
-            <ul className="crew-upload-links" aria-label={t("Active upload links")}>
+            <ul
+              className="crew-upload-links list-none p-0 m-0"
+              aria-label={t("Active upload links")}
+            >
               {active.map(linkRow)}
             </ul>
           ) : (
-            <p>{t("No active upload links.")}</p>
+            <p className="text-xs text-[var(--pc-text-muted)] m-0">
+              {t("No active upload links.")}
+            </p>
           )}
           {recent.length > 0 && (
-            <details>
-              <summary>
+            <details className="pt-1">
+              <summary className="text-xs font-medium text-[var(--pc-text-muted)] hover:text-[var(--pc-text)] cursor-pointer select-none">
                 {t("Recent used, expired or revoked links ({n})", {
                   n: recent.length,
                 })}
               </summary>
               <ul
-                className="crew-upload-links"
+                className="crew-upload-links list-none p-0 mt-2 mb-0"
                 aria-label={t("Recent upload links")}
               >
                 {recent.map(linkRow)}
               </ul>
             </details>
           )}
-        </>
+        </div>
       )}
     </section>
   );

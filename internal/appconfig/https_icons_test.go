@@ -77,7 +77,7 @@ func TestPublicReaderIcons(t *testing.T) {
 	if w := get(ico); w.Header().Get("Content-Type") != "image/x-icon" || binary.LittleEndian.Uint16(w.Body.Bytes()[2:]) != 1 || w.Body.Bytes()[6] != 32 || w.Body.Bytes()[7] != 32 {
 		t.Fatal("favicon.ico", w.Header(), w.Body.Len())
 	}
-	if svg := links["icon svg"]; !strings.HasPrefix(svg, "/assets/favicon-") || !strings.Contains(get(svg).Body.String(), `fill="#c8f169"`) {
+	if svg := links["icon svg"]; !strings.HasPrefix(svg, "/assets/favicon-") || !strings.Contains(get(svg).Body.String(), `fill="#275d45"`) {
 		t.Fatal("favicon.svg", svg)
 	}
 	manifestURL := links["manifest webmanifest"]
@@ -96,7 +96,7 @@ func TestPublicReaderIcons(t *testing.T) {
 		t.Fatal(err)
 	}
 	json.Unmarshal(w.Body.Bytes(), &raw)
-	if raw["name"] != "Crew" || raw["short_name"] != "Crew" || raw["start_url"] != "/" || raw["display"] != "standalone" || raw["theme_color"] != "#0d1712" || raw["background_color"] != "#0d1712" {
+	if raw["name"] != "Crew" || raw["short_name"] != "Crew" || raw["start_url"] != "/" || raw["display"] != "standalone" || raw["theme_color"] != "#275d45" || raw["background_color"] != "#275d45" {
 		t.Fatal("manifest", raw)
 	}
 	want := []string{"192x192 any", "512x512 any", "512x512 maskable"}

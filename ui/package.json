@@ -1,7 +1,7 @@
 {
   "name": "pocketcontext-reader",
   "private": true,
-  "version": "0.48.0",
+  "version": "0.49.0",
   "type": "module",
   "packageManager": "pnpm@10.33.2",
   "scripts": {
@@ -11,6 +11,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/react": "0.1.0-beta.24",
+    "lucide-react": "^0.511.0",
     "pdfjs-dist": "6.4.299",
     "pocketbase": "^0.28.1",
     "react": "^19.1.0",
@@ -20,6 +23,7 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.1.11",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.0",
     "@types/node": "^24.19.2",
@@ -29,6 +33,7 @@
     "jsdom": "^26.1.0",
     "playwright": "1.62.1",
     "prettier": "3.9.9",
+    "tailwindcss": "^4.1.11",
     "typescript": "^5.8.3",
     "vite": "^8.3.1",
     "vitest": "^5.0.2"

@@ -81,12 +81,12 @@ it("dismisses at once from the × icon, which is named and has a tooltip", () =>
   );
   const close = screen.getByRole("button", { name: "Dismiss" });
   expect(close).toHaveAttribute("title", "Dismiss");
-  expect(close).toHaveTextContent("×");
+  expect(close.querySelector("svg")).toBeTruthy();
   fireEvent.click(close);
   expect(dismiss).toHaveBeenCalledTimes(1);
   // Reading the instructions is the only text action.
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
-    "×",
+    "",
     "Show startup prompt",
   ]);
 });

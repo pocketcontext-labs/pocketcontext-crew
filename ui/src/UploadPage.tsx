@@ -14,10 +14,12 @@ import {
   type DragEvent,
   type ReactNode,
 } from "react";
+import { CheckCircle2, FileText, Trash2, Upload, XCircle } from "lucide-react";
 import Brand from "./Brand";
 import { t, tn } from "./i18n";
 import { RelativeTime } from "./relativeTime";
 import { formatBytes, looksLikeImage, screenshotName } from "./attachmentsApi";
+import { Button } from "./components/ui/primitives";
 import "./upload.css";
 
 export type UploadInfo = {
@@ -95,7 +97,6 @@ export const uploadLinkApi = {
       );
     return body as unknown as UploadInfo;
   },
-  /** The whole batch in one multipart request, with upload progress. */
   send(
     token: string,
     files: File[],
@@ -149,15 +150,12 @@ type Phase =
   | { kind: "done"; outcome: UploadOutcome; names: string[] }
   | { kind: "gone"; maybeSent: boolean };
 
-/** The English text; the page shows its translation. */
 export const goneMessage =
   "This link has expired or was already used. Ask for a new one.";
 
 const fileCount = (n: number) => tn(n, "{n} file", "{n} files");
-
 let nextKey = 1;
 
-/** Puts a node where a translated sentence has `{title}`. */
 function withTitle(text: string, title: ReactNode) {
   const [before, after = ""] = text.split("{title}");
   return (
@@ -183,7 +181,6 @@ export default function UploadPage({ token }: { token: string }) {
   const stagedRef = useRef(staged);
   stagedRef.current = staged;
 
-  // Blob previews live only while their file is staged.
   useEffect(
     () => () => {
       for (const s of stagedRef.current)
@@ -238,7 +235,6 @@ export default function UploadPage({ token }: { token: string }) {
       const taken = current.map((s) => s.file.name);
       const added = files.map((original) => {
         let file = original;
-        // Pasted screenshots arrive as "image.png"; give them a dated name.
         if (!original.name || /^image\.\w+$/.test(original.name)) {
           const name = screenshotName(taken, original.type || "image/png");
           taken.push(name);
@@ -379,7 +375,9 @@ export default function UploadPage({ token }: { token: string }) {
 
   return (
     <main
-      className={`upload-shell${dragging ? " upload-dragging" : ""}`}
+      className={`min-h-dvh grid place-items-center p-6 bg-[var(--pc-bg)] text-[var(--pc-text)] transition-colors ${
+        dragging ? "bg-[var(--pc-accent-soft)]" : ""
+      }`}
       onDragOver={(e) => {
         if (!open) return;
         e.preventDefault();
@@ -390,55 +388,72 @@ export default function UploadPage({ token }: { token: string }) {
       }}
       onDrop={drop}
     >
-      <section className="upload-card" aria-labelledby="upload-title">
-        <div className="upload-brand">
-          <Brand />
-          <strong>Crew</strong>
-        </div>
+      <section
+        className="pc-card w-full max-w-[520px] p-6 sm:p-7 space-y-5"
+        aria-labelledby="upload-title"
+      >
+        <Brand />
+
         {phase.kind === "loading" && !error && (
-          <p role="status">{t("Opening the upload link…")}</p>
+          <p role="status" className="text-sm text-[var(--pc-text-muted)]">
+            {t("Opening the upload link…")}
+          </p>
         )}
+
         {phase.kind === "loading" && error && (
-          <>
-            <h1 id="upload-title">{t("Add screenshots")}</h1>
-            <p role="alert" className="upload-error">
+          <div className="space-y-4">
+            <h1 id="upload-title" className="text-xl font-semibold tracking-tight">
+              {t("Add screenshots")}
+            </h1>
+            <p
+              role="alert"
+              className="text-sm rounded-lg px-3 py-2 bg-[var(--pc-danger-soft)] text-[var(--pc-danger)]"
+            >
               {error}
               {wait > 0 && ` ${t("Try again in {n} seconds.", { n: wait })}`}
             </p>
-            <button
-              className="primary-button"
+            <Button
+              variant="primary"
+              className="w-full"
               disabled={wait > 0}
               onClick={() => setLoadAttempt((n) => n + 1)}
             >
               {t("Try again")}
-            </button>
-          </>
+            </Button>
+          </div>
         )}
+
         {phase.kind === "gone" && (
-          <>
-            <h1 id="upload-title">{t("Upload link unavailable")}</h1>
-            <p role="alert" className="upload-error">
+          <div className="space-y-3">
+            <h1 id="upload-title" className="text-xl font-semibold tracking-tight">
+              {t("Upload link unavailable")}
+            </h1>
+            <p
+              role="alert"
+              className="text-sm rounded-lg px-3 py-2 bg-[var(--pc-danger-soft)] text-[var(--pc-danger)]"
+            >
               {t(
                 "This link has expired or was already used. Ask for a new one.",
               )}
             </p>
             {phase.maybeSent && (
-              <p>
+              <p className="text-sm text-[var(--pc-text-muted)]">
                 {t(
                   "If your earlier send finished before the connection dropped, its files were added. Ask the person who shared the link to check.",
                 )}
               </p>
             )}
-          </>
+          </div>
         )}
+
         {phase.kind === "done" && info && (
-          <>
-            <h1 id="upload-title">
+          <div className="space-y-4">
+            <h1 id="upload-title" className="text-xl font-semibold tracking-tight">
               {phase.outcome.added === phase.names.length
                 ? t("Done")
                 : t("Partly done")}
             </h1>
-            <p role="status">
+            <p role="status" className="text-sm text-[var(--pc-text)]">
               {withTitle(
                 kind === "note"
                   ? t("{files} added to the note {title}.", {
@@ -450,16 +465,29 @@ export default function UploadPage({ token }: { token: string }) {
                 <strong>{info.title}</strong>,
               )}
             </p>
-            <ul className="upload-results" aria-label={t("Upload results")}>
+            <ul
+              className="divide-y divide-[var(--pc-border)] rounded-lg border border-[var(--pc-border)]"
+              aria-label={t("Upload results")}
+            >
               {phase.names.map((name, i) => {
                 const result = phase.outcome.results.find(
                   (r) => r.index === i + 1,
                 );
                 const ok = result ? result.ok : false;
                 return (
-                  <li key={i} className={ok ? "upload-ok" : "upload-failed"}>
-                    <span className="upload-name">{name}</span>
-                    <span>
+                  <li
+                    key={i}
+                    className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                  >
+                    <span className="truncate font-medium">{name}</span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-xs font-medium shrink-0 ${
+                        ok
+                          ? "text-[var(--pc-accent)]"
+                          : "text-[var(--pc-danger)]"
+                      }`}
+                    >
+                      {ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
                       {ok
                         ? t("Saved")
                         : result?.error?.message || t("Not added")}
@@ -468,110 +496,156 @@ export default function UploadPage({ token }: { token: string }) {
                 );
               })}
             </ul>
-            <p>{t("This link is now used. You can close this page.")}</p>
-          </>
-        )}
-        {(phase.kind === "ready" || phase.kind === "sending") && info && (
-          <>
-            <h1 id="upload-title">
-              {t("Add screenshots to:")} <span>{info.title}</span>
-            </h1>
-            <p className="upload-meta">
-              {kind === "note" ? t("Note") : t("Task")} ·{" "}
-              <RelativeTime value={info.expires_at} prefix={t("expires ")} />
-              <br />
-              {t(
-                "Up to {files}, {each} each, {total} in total. Any file type.",
-                {
-                  files: fileCount(info.max_files),
-                  each: formatBytes(info.max_file_bytes),
-                  total: formatBytes(info.max_request_bytes),
-                },
-              )}
+            <p className="text-xs text-[var(--pc-text-muted)]">
+              {t("This link is now used. You can close this page.")}
             </p>
-            <div className="upload-drop">
+          </div>
+        )}
+
+        {(phase.kind === "ready" || phase.kind === "sending") && info && (
+          <div className="space-y-4">
+            <div>
+              <h1 id="upload-title" className="text-xl font-semibold tracking-tight">
+                {t("Add screenshots to:")}{" "}
+                <span className="text-[var(--pc-accent)]">{info.title}</span>
+              </h1>
+              <p className="text-xs text-[var(--pc-text-muted)] mt-1 leading-relaxed">
+                {kind === "note" ? t("Note") : t("Task")} ·{" "}
+                <RelativeTime value={info.expires_at} prefix={t("expires ")} />
+                <br />
+                {t(
+                  "Up to {files}, {each} each, {total} in total. Any file type.",
+                  {
+                    files: fileCount(info.max_files),
+                    each: formatBytes(info.max_file_bytes),
+                    total: formatBytes(info.max_request_bytes),
+                  },
+                )}
+              </p>
+            </div>
+
+            <div className="rounded-xl border-2 border-dashed border-[var(--pc-border-strong)] bg-[var(--pc-surface-subtle)]/50 p-6 text-center space-y-2">
               <input
                 ref={input}
                 id="upload-input"
                 type="file"
                 multiple
-                className="upload-input"
+                className="sr-only"
                 onChange={choose}
                 disabled={phase.kind === "sending"}
               />
-              <label htmlFor="upload-input" className="upload-choose">
+              <label
+                htmlFor="upload-input"
+                className="pc-btn pc-btn--secondary cursor-pointer"
+              >
+                <Upload size={15} />
                 {t("Choose photos or files")}
               </label>
-              <p className="upload-hint">
+              <p className="text-xs text-[var(--pc-text-muted)]">
                 {t("You can also paste or drag files here.")}
               </p>
             </div>
+
             {staged.length > 0 && (
-              <ul className="upload-staged" aria-label={t("Files to send")}>
+              <ul
+                className="upload-staged space-y-2"
+                aria-label={t("Files to send")}
+              >
                 {staged.map((s, i) => {
                   const problem =
                     fileProblem(s.file) || failureFor(i + 1) || "";
                   return (
-                    <li key={s.key} className={problem ? "upload-bad" : ""}>
+                    <li
+                      key={s.key}
+                      className={`flex items-center gap-3 p-2.5 rounded-lg border ${
+                        problem
+                          ? "border-[var(--pc-danger)] bg-[var(--pc-danger-soft)]/50"
+                          : "border-[var(--pc-border)] bg-[var(--pc-surface)]"
+                      }`}
+                    >
                       {s.preview ? (
-                        <img src={s.preview} alt="" width="48" height="48" />
+                        <img
+                          src={s.preview}
+                          alt=""
+                          width="44"
+                          height="44"
+                          className="w-11 h-11 rounded-md object-cover shrink-0 border border-[var(--pc-border)]"
+                        />
                       ) : (
-                        <span className="upload-icon" aria-hidden="true">
-                          {(s.file.name.split(".").pop() || "file")
-                            .slice(0, 4)
-                            .toUpperCase()}
+                        <span
+                          className="w-11 h-11 rounded-md bg-[var(--pc-surface-subtle)] text-[var(--pc-text-muted)] grid place-items-center shrink-0"
+                          aria-hidden="true"
+                        >
+                          <FileText size={18} />
                         </span>
                       )}
-                      <span className="upload-file">
-                        <span className="upload-name">{s.file.name}</span>
-                        <small>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium truncate">
+                          {s.file.name}
+                        </div>
+                        <div className="text-xs text-[var(--pc-text-muted)]">
                           {formatBytes(s.file.size)}
                           {problem && (
-                            <span className="upload-problem"> · {problem}</span>
+                            <span className="text-[var(--pc-danger)] font-medium">
+                              {" "}
+                              · {problem}
+                            </span>
                           )}
-                        </small>
-                      </span>
-                      <button
-                        type="button"
-                        className="upload-remove"
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         aria-label={t("Remove {name}", { name: s.file.name })}
                         disabled={phase.kind === "sending"}
                         onClick={() => remove(s.key)}
                       >
+                        <Trash2 size={14} />
                         {t("Remove")}
-                      </button>
+                      </Button>
                     </li>
                   );
                 })}
               </ul>
             )}
+
             {staged.length > 0 && (
-              <p className="upload-total">
+              <p className="text-xs text-[var(--pc-text-muted)] tabular-nums">
                 {t("{files}, {size}", {
                   files: fileCount(staged.length),
                   size: formatBytes(total),
                 })}
               </p>
             )}
+
             {problems.map((p) => (
-              <p key={p} role="alert" className="upload-error">
+              <p
+                key={p}
+                role="alert"
+                className="text-sm rounded-lg px-3 py-2 bg-[var(--pc-danger-soft)] text-[var(--pc-danger)]"
+              >
                 {p}
               </p>
             ))}
             {error && (
-              <p role="alert" className="upload-error">
+              <p
+                role="alert"
+                className="text-sm rounded-lg px-3 py-2 bg-[var(--pc-danger-soft)] text-[var(--pc-danger)]"
+              >
                 {error}
                 {wait > 0 && ` ${t("Try again in {n} seconds.", { n: wait })}`}
               </p>
             )}
+
             {phase.kind === "sending" && (
-              <div className="upload-progress" role="status">
+              <div className="space-y-1.5" role="status">
                 <progress
                   aria-label={t("Upload progress")}
                   max={phase.total || 1}
                   value={phase.total ? phase.loaded : undefined}
+                  className="w-full h-2 rounded-full overflow-hidden accent-[var(--pc-accent)]"
                 />
-                <span>
+                <span className="text-xs text-[var(--pc-text-muted)]">
                   {phase.total
                     ? t("Sending {percent}%", {
                         percent: Math.round((phase.loaded / phase.total) * 100),
@@ -580,9 +654,10 @@ export default function UploadPage({ token }: { token: string }) {
                 </span>
               </div>
             )}
-            <button
-              type="button"
-              className="primary-button upload-send"
+
+            <Button
+              variant="primary"
+              className="w-full"
               disabled={!canSend}
               onClick={() => void send()}
             >
@@ -591,8 +666,9 @@ export default function UploadPage({ token }: { token: string }) {
                 : staged.length
                   ? t("Send {files}", { files: fileCount(staged.length) })
                   : t("Send")}
-            </button>
-            <p className="upload-note">
+            </Button>
+
+            <p className="text-xs text-[var(--pc-text-muted)] leading-relaxed">
               {kind === "note"
                 ? t(
                     "The link works for one send. Files are added to this note only; nothing else in Crew is visible here.",
@@ -601,7 +677,7 @@ export default function UploadPage({ token }: { token: string }) {
                     "The link works for one send. Files are added to this task only; nothing else in Crew is visible here.",
                   )}
             </p>
-          </>
+          </div>
         )}
       </section>
     </main>

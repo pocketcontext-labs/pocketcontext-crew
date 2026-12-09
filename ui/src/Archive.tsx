@@ -1,19 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { Archive as ArchiveIcon, RotateCcw, Search } from "lucide-react";
 import { list, val, type Row } from "./crewApi";
 import { t, tn } from "./i18n";
 import { RelativeTime } from "./relativeTime";
+import { Button } from "./components/ui/primitives";
 
-/**
- * The Archive page (0.25.0): one category at a time with counts, title search,
- * a label (tasks) or bucket (notes) filter, sort by archived date or title,
- * compact rows that say when and by whom, 50 rows at a time, notes hidden by
- * an archived bucket grouped under that bucket, and Restore selected.
- *
- * The workspace already holds every archived record (dialogs, links and the
- * Shared page need them), so search and filters cover the whole archive, not
- * just the rows on screen; only rendering is paged. The tab, search, filter
- * and sort live in the address (#/archive?tab=notes&q=…).
- */
 export const archiveTabs = ["tasks", "notes", "buckets", "agents"] as const;
 export type ArchiveTab = (typeof archiveTabs)[number];
 export type ArchiveCollection = ArchiveTab;
@@ -22,18 +13,17 @@ export type ArchiveState = {
   tab: ArchiveTab;
   query: string;
   sort: ArchiveSort;
-  /** A task label (tasks tab) or a bucket ID (notes tab). */
   filter: string;
 };
 export const archivePageSize = 50;
-// English labels, translated where they render (catalog: pages.ts).
+
 const tabLabels: Record<ArchiveTab, string> = {
   tasks: "Tasks",
   notes: "Notes",
   buckets: "Buckets",
   agents: "Inactive agents",
 };
-/** The tab's sentences, whole so each language can order them. */
+
 function tabTexts(tab: ArchiveTab) {
   switch (tab) {
     case "tasks":
@@ -72,6 +62,7 @@ function tabTexts(tab: ArchiveTab) {
       };
   }
 }
+
 const defaultState: ArchiveState = {
   tab: "tasks",
   query: "",
@@ -104,7 +95,6 @@ export function archiveStateHash(state: ArchiveState): string {
 }
 
 const title = (row: Row) => val(row, "title") || val(row, "name");
-/** Archived time, newest first; a hidden note (not itself archived) uses its bucket's. */
 const archivedTime = (row: Row) => Date.parse(val(row, "archived_at")) || 0;
 
 function ArchivedLine({ row }: { row: Row }) {
@@ -134,20 +124,16 @@ export default function Archive({
   busy,
   restore,
 }: {
-  /** Every archived record by collection, plus notes hidden by an archived bucket. */
   archived: Record<string, Row[]>;
-  /** Active buckets, to name a note's bucket. */
   buckets: Row[];
   busy: boolean;
-  /** Restores the items one at a time and reports any failures. */
   restore: (items: RestoreItem[]) => void;
 }) {
   const [state, setState] = useState(() => archiveStateFromHash(location.hash));
   const [shown, setShown] = useState(archivePageSize);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
-  // The address follows the tab, search, filter and sort without a history
-  // entry per keystroke; the page reads it back on load and on hashchange.
+
   useEffect(() => {
     const next = archiveStateHash(state);
     if (location.hash !== next)
@@ -157,6 +143,7 @@ export default function Archive({
         location.pathname + location.search + next,
       );
   }, [state]);
+
   useEffect(() => {
     const receive = () => {
       if (/^#\/archive(?:\?|$)/.test(location.hash))
@@ -165,6 +152,7 @@ export default function Archive({
     window.addEventListener("hashchange", receive);
     return () => window.removeEventListener("hashchange", receive);
   }, []);
+
   const update = (changes: Partial<ArchiveState>) => {
     setState((current) => ({ ...current, ...changes }));
     setShown(archivePageSize);
@@ -177,6 +165,7 @@ export default function Archive({
       names.set(b.id, val(b, "name"));
     return (id: string) => names.get(id) ?? t("Unknown bucket");
   }, [buckets, archived.buckets]);
+
   const archivedBuckets = useMemo(
     () => new Map((archived.buckets ?? []).map((b) => [b.id, b])),
     [archived.buckets],
@@ -186,8 +175,6 @@ export default function Archive({
   ) as Record<ArchiveTab, number>;
 
   const rows = archived[state.tab] ?? [];
-  // Notes not archived themselves but hidden by an archived bucket: one group
-  // per bucket, with that bucket's Restore.
   const hiddenNotes =
     state.tab === "notes" ? rows.filter((x) => !x.archived) : [];
   const own = state.tab === "notes" ? rows.filter((x) => x.archived) : rows;
@@ -250,9 +237,10 @@ export default function Archive({
   const texts = tabTexts(state.tab);
 
   return (
-    <div className="crew-archive">
+    <div className="space-y-4">
+      {/* Tabs (Forms & Links underline tab style) */}
       <div
-        className="crew-archive-tabs"
+        className="pc-tabs-list"
         role="tablist"
         aria-label={t("Archive categories")}
       >
@@ -264,29 +252,39 @@ export default function Archive({
             id={`crew-archive-tab-${tab}`}
             aria-selected={state.tab === tab}
             aria-controls="crew-archive-panel"
-            className={state.tab === tab ? "active" : undefined}
+            className="pc-tabs-tab"
             onClick={() => update({ tab, filter: "" })}
           >
             {t(tabLabels[tab])}{" "}
-            <span className="crew-archive-count">({counts[tab]})</span>
+            <span className="text-xs opacity-70 tabular-nums">
+              ({counts[tab]})
+            </span>
           </button>
         ))}
       </div>
+
       <div
         id="crew-archive-panel"
         role="tabpanel"
         aria-labelledby={`crew-archive-tab-${state.tab}`}
+        className="space-y-4"
       >
-        <div className="crew-archive-toolbar">
-          <label className="crew-search">
+        {/* Filter toolbar card */}
+        <div className="pc-card p-3 flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--pc-text-muted)] pointer-events-none"
+            />
             <input
               type="search"
               aria-label={texts.search}
               placeholder={t("Search by title")}
               value={state.query}
               onChange={(e) => update({ query: e.target.value })}
+              className="pc-input h-9 pl-8 text-sm"
             />
-          </label>
+          </div>
           {filterOptions.length > 0 && (
             <select
               aria-label={
@@ -296,6 +294,7 @@ export default function Archive({
               }
               value={state.filter}
               onChange={(e) => update({ filter: e.target.value })}
+              className="pc-select !w-auto h-9 text-sm"
             >
               <option value="">
                 {state.tab === "tasks" ? t("All labels") : t("All buckets")}
@@ -311,37 +310,47 @@ export default function Archive({
             aria-label={t("Sort archive")}
             value={state.sort}
             onChange={(e) => update({ sort: e.target.value as ArchiveSort })}
+            className="pc-select !w-auto h-9 text-sm"
           >
             <option value="archived">{t("Archived, newest first")}</option>
             <option value="title">{t("Title, A to Z")}</option>
           </select>
         </div>
+
+        {/* Bulk action bar */}
         {filtered.length > 0 && (
-          <div className="crew-archive-bulk">
-            <label>
-              <input
-                type="checkbox"
-                checked={allVisibleSelected}
-                onChange={(e) =>
-                  setSelected((current) => {
-                    const next = new Set(current);
-                    for (const x of visible)
-                      if (e.target.checked) next.add(x.id);
-                      else next.delete(x.id);
-                    return next;
-                  })
-                }
-              />
-              {t("Select shown")}
-            </label>
-            <span role="status">
-              {tn(filtered.length, "{n} item", "{n} items")}
-              {selectedRows.length
-                ? t(" · {n} selected", { n: selectedRows.length })
-                : ""}
-            </span>
-            <button
-              type="button"
+          <div className="flex items-center justify-between gap-3 flex-wrap px-1">
+            <div className="flex items-center gap-3 text-xs">
+              <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  className="accent-[var(--pc-accent)] w-4 h-4"
+                  onChange={(e) =>
+                    setSelected((current) => {
+                      const next = new Set(current);
+                      for (const x of visible)
+                        if (e.target.checked) next.add(x.id);
+                        else next.delete(x.id);
+                      return next;
+                    })
+                  }
+                />
+                {t("Select shown")}
+              </label>
+              <span
+                role="status"
+                className="text-[var(--pc-text-muted)] tabular-nums"
+              >
+                {tn(filtered.length, "{n} item", "{n} items")}
+                {selectedRows.length
+                  ? t(" · {n} selected", { n: selectedRows.length })
+                  : ""}
+              </span>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
               disabled={busy || !selectedRows.length}
               onClick={() => {
                 restore(
@@ -350,20 +359,26 @@ export default function Archive({
                 setSelected(new Set());
               }}
             >
+              <RotateCcw size={13} />
               {selectedRows.length
                 ? t("Restore selected ({n})", { n: selectedRows.length })
                 : t("Restore selected")}
-            </button>
+            </Button>
           </div>
         )}
+
+        {/* Hidden notes grouped by archived bucket */}
         {groups.map(([bucketId, notes]) => {
           const bucket = archivedBuckets.get(bucketId);
           const open = openGroups.has(bucketId);
           return (
-            <div className="crew-archive-group" key={bucketId}>
-              <div className="crew-archive-row">
-                <div>
-                  <strong>
+            <div
+              className="pc-card p-4 space-y-2.5 bg-[var(--pc-surface-subtle)]/50"
+              key={bucketId}
+            >
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="space-y-1">
+                  <strong className="block text-sm font-medium">
                     {tn(
                       notes.length,
                       "{n} note hidden by archived bucket {bucket}",
@@ -373,7 +388,7 @@ export default function Archive({
                   </strong>
                   <button
                     type="button"
-                    className="crew-link-button"
+                    className="text-xs font-medium text-[var(--pc-accent)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
                     aria-expanded={open}
                     onClick={() =>
                       setOpenGroups((current) => {
@@ -388,19 +403,21 @@ export default function Archive({
                   </button>
                 </div>
                 {bucket && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     disabled={busy}
                     onClick={() =>
                       restore([{ collection: "buckets", row: bucket }])
                     }
                   >
+                    <RotateCcw size={13} />
                     {t("Restore bucket")}
-                  </button>
+                  </Button>
                 )}
               </div>
               {open && (
-                <ul className="crew-archive-group-notes">
+                <ul className="space-y-1 text-xs text-[var(--pc-text-muted)] pl-4 list-disc m-0">
                   {notes.map((note) => (
                     <li key={note.id}>{title(note)}</li>
                   ))}
@@ -409,52 +426,77 @@ export default function Archive({
             </div>
           );
         })}
+
         {!filtered.length && !groups.length && (
-          <p className="crew-archive-empty">
-            {needle
-              ? texts.noQuery(state.query.trim())
-              : state.filter
-                ? texts.noFilter
-                : texts.empty}
-          </p>
+          <div className="pc-card p-12 text-center space-y-2.5">
+            <ArchiveIcon
+              size={24}
+              className="mx-auto text-[var(--pc-text-muted)]"
+            />
+            <p className="text-sm text-[var(--pc-text-muted)] max-w-md mx-auto m-0">
+              {needle
+                ? texts.noQuery(state.query.trim())
+                : state.filter
+                  ? texts.noFilter
+                  : texts.empty}
+            </p>
+          </div>
         )}
-        <ul className="crew-archive-list" aria-label={t(tabLabels[state.tab])}>
-          {visible.map((x) => (
-            <li className="crew-archive-row" key={x.id}>
-              <input
-                type="checkbox"
-                aria-label={t("Select {title}", { title: title(x) })}
-                checked={selected.has(x.id)}
-                onChange={(e) => toggle(x.id, e.target.checked)}
-              />
-              <div>
-                <strong>{title(x)}</strong>
-                <small>
-                  <ArchivedLine row={x} />
-                  {state.tab === "notes"
-                    ? ` · ${bucketName(val(x, "bucket"))}`
-                    : ""}
-                </small>
-              </div>
-              <button
-                type="button"
-                disabled={busy}
-                aria-label={t("Restore {title}", { title: title(x) })}
-                onClick={() => restore([{ collection: state.tab, row: x }])}
-              >
-                {t("Restore")}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {filtered.length > visible.length && (
-          <button
-            type="button"
-            className="crew-archive-more"
-            onClick={() => setShown((n) => n + archivePageSize)}
+
+        {visible.length > 0 && (
+          <ul
+            className="crew-archive-list pc-card divide-y divide-[var(--pc-border)] m-0 p-0 list-none overflow-hidden"
+            aria-label={t(tabLabels[state.tab])}
           >
-            {t("Show more ({n} left)", { n: filtered.length - visible.length })}
-          </button>
+            {visible.map((x) => (
+              <li
+                className="crew-archive-row flex items-center gap-3 px-4 py-3 hover:bg-[var(--pc-surface-subtle)]/50 transition-colors"
+                key={x.id}
+              >
+                <input
+                  type="checkbox"
+                  aria-label={t("Select {title}", { title: title(x) })}
+                  checked={selected.has(x.id)}
+                  className="accent-[var(--pc-accent)] w-4 h-4 shrink-0"
+                  onChange={(e) => toggle(x.id, e.target.checked)}
+                />
+                <div className="min-w-0 flex-1">
+                  <strong className="block text-sm font-medium text-[var(--pc-text)] truncate">
+                    {title(x)}
+                  </strong>
+                  <small className="text-xs text-[var(--pc-text-muted)]">
+                    <ArchivedLine row={x} />
+                    {state.tab === "notes"
+                      ? ` · ${bucketName(val(x, "bucket"))}`
+                      : ""}
+                  </small>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  aria-label={t("Restore {title}", { title: title(x) })}
+                  onClick={() => restore([{ collection: state.tab, row: x }])}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>{t("Restore")}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {filtered.length > visible.length && (
+          <div className="flex justify-center">
+            <Button
+              variant="secondary"
+              onClick={() => setShown((n) => n + archivePageSize)}
+            >
+              {t("Show more ({n} left)", {
+                n: filtered.length - visible.length,
+              })}
+            </Button>
+          </div>
         )}
       </div>
     </div>

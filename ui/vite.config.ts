@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { isIP } from "node:net";
 const publicDomain = process.env.POCKETCONTEXT_DEV_PUBLIC_DOMAIN;
@@ -24,7 +25,7 @@ const safeName = (name: string) =>
   name.replace(/\.[cm]?js$/, "").replace(/[^A-Za-z0-9_-]+/g, "-") || "chunk";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   build: {
     rolldownOptions: {
       output: {

@@ -93,9 +93,11 @@ export default function MarkdownField({
   return (
     <div className="crew-md-field">
       <div className="crew-md-label">
-        <label htmlFor={id}>{label}</label>
+        <div className="crew-md-label-main">
+          <label htmlFor={id}>{label}</label>
+          {help}
+        </div>
         <small>{t("Markdown supported")}</small>
-        {help}
       </div>
       {hint && (
         <p id={`${id}-hint`} className="crew-md-hint">

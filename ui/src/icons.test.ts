@@ -40,8 +40,8 @@ describe("reader icons", () => {
       short_name: "Crew",
       start_url: "/",
       display: "standalone",
-      theme_color: "#0d1712",
-      background_color: "#0d1712",
+      theme_color: "#275d45",
+      background_color: "#275d45",
     });
     expect(manifest.icons).toEqual([
       { src: `/icon-192.png?v=${v}`, sizes: "192x192", type: "image/png", purpose: "any" },

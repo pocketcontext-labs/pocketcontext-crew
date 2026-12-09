@@ -2,12 +2,8 @@ import { useState, type FormEvent } from "react";
 import { crewApi } from "./crewApi";
 import { t } from "./i18n";
 import { Sheet } from "./MobileChrome";
+import { Button } from "./components/ui/primitives";
 
-/**
- * Home's + → Shared page (0.34.0): a title, then a new draft (artifact.create)
- * that opens for editing on Shared. Publishing stays in the owner's browser
- * on the Shared page, as for every draft.
- */
 export default function NewSharedPage({
   onClose,
   onCreated,
@@ -48,18 +44,19 @@ export default function NewSharedPage({
       className="crew-new-shared"
       onClose={onClose}
     >
-      <form className="crew-new-shared-form" onSubmit={(e) => void submit(e)}>
-        <p>
+      <form className="space-y-4" onSubmit={(e) => void submit(e)}>
+        <p className="text-sm text-[var(--pc-text-muted)] m-0">
           {t(
             "Start a draft page you can share by a secret link. You write it on Shared and publish it when it's ready; nothing is public until then.",
           )}
         </p>
-        <label>
-          {t("Title")}
+        <label className="block space-y-1.5 text-sm font-medium">
+          <span>{t("Title")}</span>
           <input
             value={title}
             maxLength={300}
             autoComplete="off"
+            className="pc-input"
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
@@ -68,9 +65,9 @@ export default function NewSharedPage({
             {error}
           </p>
         )}
-        <button className="crew-primary" type="submit" disabled={busy}>
+        <Button variant="primary" type="submit" disabled={busy}>
           {busy ? t("Creating…") : t("Create draft")}
-        </button>
+        </Button>
       </form>
     </Sheet>
   );

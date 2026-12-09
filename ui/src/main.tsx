@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
 import "./styles.css";
+import App from "./App";
 // iOS Safari applies :active styles only when a touch listener exists, so
 // buttons show their pressed state on touch.
 document.addEventListener("touchstart", () => undefined, { passive: true });

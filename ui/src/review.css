@@ -1,466 +1,564 @@
-.crew-review-content .crew-prose p {
-  white-space: pre-wrap;
-}
-.crew-review-option {
-  border: 1px solid var(--line, #d7ded6);
-  border-radius: 0.5rem;
-  padding: 1rem;
-  margin: 1rem 0;
-  min-width: 0;
-}
-.crew-review-option h3 {
-  margin-top: 0;
-}
-.crew-option-decision {
-  border: 0;
-  padding: 0;
-  display: flex;
-  gap: 1.5rem;
-  flex-wrap: wrap;
-}
-.crew-option-decision legend {
-  font-size: 0.85rem;
-  margin-bottom: 0.5rem;
-}
-.crew-option-decision label {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-.crew-option-decision input {
-  width: auto;
-}
-.crew-option-note {
-  display: grid;
-  gap: 0.35rem;
-  margin: 0.75rem 0;
-}
-.crew-review-request {
-  display: grid;
-  gap: 12px;
-  justify-items: start;
-}
-.crew-review-request details {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 12px 14px;
-  border: 1px solid var(--block-line);
-  border-radius: 8px;
-}
-.crew-review-request summary {
-  cursor: pointer;
-}
-.crew-review-settings-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  align-items: start;
-  gap: 14px;
-  margin-block: 14px;
-}
-.crew-review-settings-fields label {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-.crew-review-settings-fields .crew-review-hint {
-  margin: 6px 0 0;
-}
-.crew-review-add-option {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  border-top: 1px solid var(--block-line);
-  padding-top: 12px;
-}
-.crew-review-add-option .crew-review-hint {
-  flex: 1 1 16rem;
-  margin: 0;
-}
-.crew-review-content .crew-alert code {
-  overflow-wrap: anywhere;
-}
-/* Pick any (0.32.0, the approved mockup): checkbox cards with a feedback
-   icon, one-line feedback under the card, image options as tiles. */
-.crew-review-options .crew-pick-heading {
-  margin-bottom: 7px;
-}
-.crew-pick-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.crew-pick-check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1 1 auto;
-  min-width: 0;
-  cursor: pointer;
-  font-weight: 600;
-}
-.crew-dialog .crew-pick-check input[type="checkbox"] {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  accent-color: var(--check-fill);
-}
-.crew-pick-label {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-/* Keep the whole label tappable alongside its More button. */
-.crew-pick-head > .crew-pick-check {
-  min-height: 44px;
-}
-/* Unchecked boxes have a 2 px --check-border (0.38.0), 6.9:1 on the card. */
-.crew-dialog .crew-pick-check input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  display: inline-grid;
-  place-items: center;
-  padding: 0;
-  border: 2px solid var(--check-border);
-  border-radius: 6px;
-  background: var(--block-bg);
-  cursor: pointer;
-}
-.crew-dialog .crew-pick-check input[type="checkbox"]:checked {
-  border-color: var(--check-fill);
-  background: var(--check-fill);
-}
-/* Draw the tick directly. The hosted reader blocks data-URL images. */
-.crew-dialog .crew-pick-check input[type="checkbox"]:checked::after {
-  content: "";
-  box-sizing: border-box;
-  width: 7px;
-  height: 12px;
-  border: solid var(--block-bg);
-  border-width: 0 3px 3px 0;
-  transform: translateY(-1px) rotate(45deg);
-}
-@media (forced-colors: active) {
-  .crew-dialog .crew-pick-check input[type="checkbox"] {
-    appearance: auto;
+@layer components {
+  /* Approval / Review dialog layout */
+  .crew-dialog:has(> .crew-review-body) {
+    overflow: hidden;
   }
-  .crew-dialog .crew-pick-check input[type="checkbox"]:checked::after {
-    content: none;
+  .crew-dialog > .crew-review-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    overflow-y: auto;
+    padding: 1.15rem 1.25rem 1.25rem;
   }
-}
-.crew-dialog .crew-pick-check input[type="checkbox"]:disabled {
-  opacity: 1;
-  cursor: default;
-}
-.crew-dialog .crew-pick-check input[type="checkbox"]:focus-visible {
-  outline: 2px solid #487d55;
-  outline-offset: 2px;
-}
-.crew-pick-body {
-  margin-top: 0.4rem;
-}
-.crew-pick-body .crew-prose > :first-child {
-  margin-top: 0;
-}
-.crew-pick-body .crew-prose > :last-child {
-  margin-bottom: 0;
-}
-.crew-dialog .crew-pick-note {
-  display: block;
-  width: 100%;
-  margin: 0.6rem 0 0;
-}
-.crew-pick-feedback {
-  margin: 0.5rem 0 0 32px;
-}
-.crew-pick-feedback.crew-block-feedback {
-  margin: 8px 0 0;
-}
-.crew-pick-tiles {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-  gap: 8px;
-}
-.crew-pick-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border: 1px solid var(--line, #d7ded6);
-  border-radius: 12px;
-  overflow: hidden;
-  background: #fbfcf8;
-}
-.crew-pick-tile[data-selected] {
-  border: 2px solid #2f4a35;
-}
-.crew-pick-image {
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  background: #eef1ea;
-}
-.crew-pick-image .crew-prose,
-.crew-pick-image .crew-prose p {
-  margin: 0;
-  height: 100%;
-}
-.crew-pick-image img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.crew-pick-tile .crew-pick-check {
-  padding: 6px 8px;
-  gap: 6px;
-  font-size: 13px;
-  align-items: center;
-}
-.crew-dialog .crew-pick-tile .crew-pick-check input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-}
-.crew-pick-tile .crew-pick-label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* The tile's feedback icon is a small badge on the image, filled when the
-   option has feedback. */
-.crew-dialog .crew-pick-tile button.crew-pick-comment {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 30px;
-  height: 30px;
-  border-radius: 999px;
-  margin: 0;
-  background: color-mix(in srgb, #ffffff 85%, transparent);
-}
-/* The badge stays small on the image; its tap target is 44 px. */
-.crew-dialog .crew-pick-tile button.crew-pick-comment::before {
-  content: "";
-  position: absolute;
-  inset: -7px;
-}
-.crew-dialog .crew-pick-tile button.crew-pick-comment[data-note] {
-  background: #233a28;
-  color: #fff;
-}
-.crew-pick-tile-note .crew-pick-note,
-.crew-pick-tile-note .crew-pick-feedback {
-  margin: 8px 0 0;
-}
-
-/* The pinned decision bar, compact (0.32.0): a one-line note that grows
-   upward into the body on focus (the bar is pinned to the bottom, so the
-   buttons stay put), then Approve and Request changes on one row. */
-/* Only the review body scrolls. The footer takes up its own space even
-   when the decision note grows or the translated actions wrap. */
-.crew-dialog:has(> .crew-review-body) {
-  overflow: hidden;
-}
-.crew-dialog > .crew-review-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: block;
-  overflow: auto;
-}
-.crew-dialog > .crew-review-bar {
-  position: static;
-  flex: none;
-  margin: 0;
-  padding: 10px var(--crew-body-gutter) calc(14px + env(safe-area-inset-bottom));
-}
-.crew-dialog .crew-review-bar textarea.crew-review-note {
-  display: block;
-  width: 100%;
-  height: 40px;
-  min-height: 44px;
-  margin: 0 0 8px;
-  padding: 8px 12px;
-  resize: none;
-  line-height: 22px;
-}
-.crew-dialog .crew-review-bar textarea.crew-review-note:focus {
-  height: 96px;
-}
-.crew-dialog .crew-review-bar .crew-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
-  margin: 0;
-}
-.crew-dialog .crew-review-bar .crew-actions button {
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  padding-top: 10px;
-  padding-bottom: 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* "Link copied" from the More menu, briefly, at the top of the body. */
-.crew-review-toast {
-  position: sticky;
-  top: 64px;
-  z-index: 2;
-  align-self: center;
-  margin: 0 0 8px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: #233a28;
-  color: #fff;
-  font-size: 13px;
-}
-
-/* The draft's Copy floats in the box's corner; the text wraps around it. */
-.crew-dialog button.crew-draft-copy {
-  float: right;
-  margin: -14px -14px 8px 12px;
-}
-
-/* Leave the full task title and its label together under the metadata. */
-.crew-review-body > .crew-note-bucket {
-  text-transform: uppercase;
-}
-.crew-review-body > .crew-review-meta {
-  margin-bottom: 12px;
-}
-.crew-reviewer-note {
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: var(--block-note);
-}
-.crew-reviewer-note > .crew-prose > :first-child {
-  margin-top: 0;
-}
-.crew-reviewer-note > .crew-prose > :last-child {
-  margin-bottom: 0;
-}
-.crew-reviewer-note > .crew-prose + .crew-prose {
-  margin-top: .6rem;
-}
-.crew-dialog .crew-review-meta {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 6px 10px;
-  font-variant-numeric: tabular-nums;
-  font-size: .875rem;
-}
-.crew-review-help {
-  margin: 8px 0;
-  padding: 8px 12px 4px;
-  border-radius: 12px;
-  border: 1px solid var(--block-line);
-  background: var(--block-note);
-}
-.crew-review-help p {
-  margin: 0;
-}
-.crew-review-option.crew-pick {
-  margin: 0 0 .75rem;
-  border: 1px solid var(--block-line);
-  border-radius: 12px;
-  padding: 6px 12px 12px;
-  background: var(--block-bg);
-}
-.crew-pick-check input[type="radio"] {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  accent-color: var(--check-fill);
-}
-.crew-review-bar .crew-actions button {
-  min-height: 44px;
-}
-
-.crew-option-channel {
-  color: var(--quiet);
-  font-size: .85rem;
-}
-.crew-review-option.crew-pick[data-selected],
-.crew-review-option.crew-pick[data-selected] .crew-blocks > .crew-block {
-  border-color: var(--check-fill);
-  box-shadow: inset 0 0 0 1px var(--check-fill);
-}
-.crew-review-option.crew-pick:has(.crew-blocks) {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-}
-@media (max-width: 680px) {
-  .crew-pick-head {
+  .crew-review-body > .crew-note-bucket {
+    align-self: flex-start;
+  }
+  .crew-dialog .crew-review-meta {
+    display: flex;
+    flex-direction: row;
     flex-wrap: wrap;
-    row-gap: 0;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.45rem 0.65rem;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.82rem;
+    color: var(--pc-text-muted);
   }
-  .crew-pick-head > .crew-pick-check {
-    flex-basis: 0;
+  .crew-human {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    background: var(--pc-warn-soft);
+    color: var(--pc-warn);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: capitalize;
   }
-  .crew-option-channel {
-    flex-basis: 100%;
-    order: 1;
+  .crew-review-help {
+    padding: 0.65rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid var(--pc-border);
+    background: var(--pc-surface-subtle);
+    font-size: 0.82rem;
+    color: var(--pc-text-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
   }
-}
-
-@media (min-width: 681px) {
-  .crew-dialog .crew-review-bar .crew-actions {
+  .crew-review-help p {
+    margin: 0;
+  }
+  .crew-review-toast {
+    position: sticky;
+    top: 8px;
+    z-index: 4;
+    align-self: center;
+    margin: 0;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    background: var(--pc-accent);
+    color: var(--pc-accent-text);
+    font-size: 0.8rem;
+    font-weight: 500;
+  }
+  .crew-review-content {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .crew-review-content .crew-prose p {
+    white-space: pre-wrap;
+  }
+  .crew-review-content .crew-alert code {
+    overflow-wrap: anywhere;
+  }
+  .crew-reviewer-note {
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    border: 1px solid var(--pc-border);
+    background: var(--pc-surface-subtle);
+  }
+  .crew-reviewer-note > .crew-prose > :first-child {
+    margin-top: 0;
+  }
+  .crew-reviewer-note > .crew-prose > :last-child {
+    margin-bottom: 0;
+  }
+  .crew-reviewer-note > .crew-prose + .crew-prose {
+    margin-top: 0.6rem;
+  }
+  .crew-draft-snapshot {
+    position: relative;
+    padding: 0.9rem 1rem;
+    border-radius: 12px;
+    border: 1px solid var(--pc-border);
+    background: var(--pc-surface);
+  }
+  .crew-draft-snapshot > header {
     display: flex;
     justify-content: flex-end;
+    margin-bottom: 0.35rem;
   }
-  .crew-dialog .crew-review-bar .crew-actions button {
-    width: auto;
-    max-width: 65%;
-    padding-inline: 20px;
-  }
-}
-.crew-task-draft {
-  min-width: 0;
-  margin-bottom: 18px;
-}
-.crew-task-draft > h3,
-.crew-task-option > legend {
-  max-width: 100%;
-  color: var(--text);
-  font-size: 1rem;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-.crew-task-option > legend {
-  padding-inline: .25rem;
-}
-.crew-task-option .crew-md-field {
-  margin-bottom: .5rem;
-}
-.crew-task-draft summary {
-  cursor: pointer;
-}
 
-.crew-task-draft .crew-option-jump {
-  display: flex;
-  align-items: center;
-  gap: .65rem;
-}
-.crew-dialog .crew-option-jump select {
-  flex: 1;
-  min-width: 0;
-  max-width: 20rem;
-  margin: 0;
-}
-.crew-task-option {
-  scroll-margin-block-start: 4.5rem;
-}
-.crew-task-option:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  /* Options cards */
+  .crew-review-options {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+  .crew-review-options .crew-pick-heading {
+    margin: 0 0 0.6rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--pc-text);
+  }
+  .crew-review-option {
+    border: 1px solid var(--pc-border);
+    border-radius: 12px;
+    padding: 0.85rem 1rem 1rem;
+    margin: 0 0 0.75rem;
+    min-width: 0;
+    background: var(--pc-surface);
+  }
+  .crew-review-option:last-child {
+    margin-bottom: 0;
+  }
+  .crew-review-option h3 {
+    margin-top: 0;
+  }
+  .crew-review-option.crew-pick {
+    padding: 0.7rem 0.9rem;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+  .crew-review-option.crew-pick[data-selected],
+  .crew-review-option.crew-pick[data-selected] .crew-blocks > .crew-block {
+    border-color: var(--pc-accent);
+    box-shadow: inset 0 0 0 1px var(--pc-accent);
+  }
+  .crew-review-option.crew-pick:has(.crew-blocks) {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .crew-pick-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .crew-pick-head > :not(.crew-pick-check):not(.crew-option-channel) {
+    flex-shrink: 0;
+  }
+  .crew-review-option.crew-pick:has(.crew-pick-body) .crew-pick-head {
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid var(--pc-border);
+    margin-bottom: 0.7rem;
+  }
+  .crew-pick-check {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex: 1 1 0%;
+    min-width: 0;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--pc-text);
+  }
+  .crew-pick-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .crew-option-channel {
+    flex-shrink: 0;
+    color: var(--pc-text-muted);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .crew-pick-check input[type="radio"] {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--pc-accent);
+    cursor: pointer;
+  }
+  .crew-dialog .crew-pick-check input[type="checkbox"] {
+    flex: none;
+    width: 19px;
+    height: 19px;
+    margin: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    border: 2px solid var(--pc-border-strong);
+    border-radius: 5px;
+    background: var(--pc-surface);
+    cursor: pointer;
+  }
+  .crew-dialog .crew-pick-check input[type="checkbox"]:checked {
+    border-color: var(--pc-accent);
+    background: var(--pc-accent);
+  }
+  .crew-dialog .crew-pick-check input[type="checkbox"]:checked::after {
+    content: "";
+    box-sizing: border-box;
+    width: 6px;
+    height: 10px;
+    border: solid var(--pc-accent-text);
+    border-width: 0 2.5px 2.5px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  .crew-dialog .crew-pick-check input[type="checkbox"]:disabled {
+    opacity: 0.85;
+    cursor: default;
+  }
+  .crew-pick-body {
+    margin-top: 0;
+  }
+  .crew-pick-body .crew-prose > :first-child {
+    margin-top: 0;
+  }
+  .crew-pick-body .crew-prose > :last-child {
+    margin-bottom: 0;
+  }
+  .crew-dialog .crew-pick-note {
+    display: block;
+    width: 100%;
+    margin: 0.65rem 0 0;
+    border-radius: 8px;
+    border: 1px solid var(--pc-border-strong);
+    background: var(--pc-surface);
+    color: var(--pc-text);
+    padding: 0.5rem 0.7rem;
+    font-size: 0.84rem;
+    line-height: 1.45;
+  }
+  .crew-pick-feedback {
+    margin: 0.5rem 0 0 1.75rem;
+    font-size: 0.82rem;
+    color: var(--pc-text-muted);
+  }
+  .crew-pick-feedback.crew-block-feedback {
+    margin: 0.5rem 0 0;
+  }
+
+  /* Image option tiles */
+  .crew-pick-tiles {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px;
+  }
+  .crew-pick-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid var(--pc-border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--pc-surface);
+  }
+  .crew-pick-tile[data-selected] {
+    border-color: var(--pc-accent);
+    box-shadow: inset 0 0 0 1px var(--pc-accent);
+  }
+  .crew-pick-image {
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    background: var(--pc-surface-subtle);
+  }
+  .crew-pick-image .crew-prose,
+  .crew-pick-image .crew-prose p {
+    margin: 0;
+    height: 100%;
+  }
+  .crew-pick-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .crew-pick-tile .crew-pick-check {
+    padding: 0.45rem 0.6rem;
+    gap: 0.45rem;
+    font-size: 0.8rem;
+  }
+  .crew-pick-tile .crew-pick-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .crew-dialog .crew-pick-tile button.crew-pick-comment {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--pc-surface) 90%, transparent);
+  }
+  .crew-dialog .crew-pick-tile button.crew-pick-comment[data-note] {
+    background: var(--pc-accent);
+    color: var(--pc-accent-text);
+  }
+  .crew-pick-tile-note .crew-pick-note,
+  .crew-pick-tile-note .crew-pick-feedback {
+    margin: 0.5rem 0 0;
+  }
+
+  /* Pinned bottom decision bar */
+  .crew-dialog > .crew-save-bar.crew-review-bar {
+    position: static;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+    margin: 0;
+    padding: 0.85rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
+    background: var(--pc-surface);
+    border-top: 1px solid var(--pc-border);
+  }
+  .crew-dialog .crew-review-bar textarea.crew-review-note {
+    display: block;
+    width: 100%;
+    height: 40px;
+    min-height: 40px;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--pc-border-strong);
+    background: var(--pc-surface);
+    color: var(--pc-text);
+    font-size: 0.875rem;
+    line-height: 1.45;
+    font-family: inherit;
+    resize: none;
+    transition: height 140ms ease, border-color 140ms ease;
+  }
+  .crew-dialog .crew-review-bar textarea.crew-review-note:focus {
+    height: 88px;
+    outline: 2px solid var(--pc-accent);
+    outline-offset: -1px;
+    border-color: var(--pc-accent);
+  }
+  .crew-dialog .crew-review-bar .crew-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.55rem;
+    margin: 0;
+  }
+  .crew-dialog .crew-review-bar .crew-actions button:not(.crew-primary) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1;
+    padding: 0.625rem 0.95rem;
+    cursor: pointer;
+    border: 1px solid var(--pc-border-strong);
+    background: var(--pc-surface);
+    color: var(--pc-text);
+    transition: background-color 140ms ease;
+  }
+  .crew-dialog .crew-review-bar .crew-actions button:not(.crew-primary):hover:not(:disabled) {
+    background: var(--pc-surface-subtle);
+  }
+  .crew-dialog .crew-review-bar .crew-actions button:not(.crew-primary):disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .crew-dialog .crew-review-bar .crew-actions button.crew-primary {
+    padding: 0.625rem 1rem;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .crew-review-decided,
+  .crew-review-decision-summary {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--pc-text-muted);
+  }
+
+  /* Task draft review request section */
+  .crew-task-draft {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .crew-task-draft > h3 {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--pc-text);
+  }
+  .crew-option-jump,
+  .crew-option-note {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--pc-text);
+  }
+  .crew-task-option {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+    padding: 0.85rem 0.95rem 0.95rem;
+  }
+  .crew-task-option > legend {
+    float: left;
+    width: 100%;
+    padding: 0 0 0.65rem;
+    margin: 0 0 0.75rem;
+    border-bottom: 1px solid var(--pc-border);
+    font-size: 0.92rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--pc-text);
+  }
+  .crew-task-option > :not(legend) {
+    clear: both;
+  }
+  .crew-task-option > :not(legend) + :not(legend) {
+    margin-top: 0.75rem;
+  }
+  .crew-task-option > details,
+  .crew-task-draft > details {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--pc-border);
+    border-radius: 10px;
+    background: var(--pc-surface-subtle);
+  }
+  .crew-task-option > details > summary,
+  .crew-task-draft > details > summary {
+    cursor: pointer;
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--pc-text);
+  }
+  .crew-task-option > details > :not(summary),
+  .crew-task-draft > details > :not(summary) {
+    margin-top: 0.75rem;
+  }
+  .crew-review-request {
+    display: grid;
+    gap: 0.75rem;
+    justify-items: start;
+    min-width: 0;
+  }
+  .crew-review-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.5rem;
+    width: 100%;
+  }
+  .crew-review-hint {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--pc-text-muted);
+  }
+  .crew-review-actions .crew-review-hint {
+    flex: 1 1 16rem;
+  }
+  .crew-review-request details {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--pc-border);
+    border-radius: 10px;
+    background: var(--pc-surface-subtle);
+  }
+  .crew-review-request summary {
+    cursor: pointer;
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--pc-text);
+  }
+  .crew-review-settings-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    align-items: start;
+    gap: 0.85rem;
+    margin-block: 0.85rem;
+  }
+  .crew-review-settings-fields > div {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+  .crew-review-settings-fields label {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--pc-text);
+  }
+  .crew-review-add-option {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    border-top: 1px solid var(--pc-border);
+    padding-top: 0.75rem;
+  }
+  .crew-review-add-option .crew-review-hint {
+    flex: 1 1 16rem;
+  }
+
+  @media (max-width: 680px) {
+    .crew-pick-head {
+      flex-wrap: wrap;
+      row-gap: 0.15rem;
+      column-gap: 0.5rem;
+    }
+    .crew-option-channel {
+      flex-basis: 100%;
+      order: 1;
+      padding-left: 1.7rem;
+      margin-top: -0.2rem;
+      font-size: 0.74rem;
+    }
+    .crew-dialog .crew-review-bar .crew-actions {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .crew-dialog .crew-review-bar .crew-actions button,
+    .crew-dialog .crew-review-bar .crew-actions button.crew-primary {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      padding: 0.625rem 0.7rem;
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
 }

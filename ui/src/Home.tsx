@@ -1,16 +1,24 @@
 import { useState, type ReactNode } from "react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  Check,
+  ChevronRight,
+  FileText,
+  Kanban,
+  MoreHorizontal,
+  Plus,
+  Sparkles,
+} from "lucide-react";
 import { CopyGlyph, useCopyFeedback } from "./CopyFeedback";
-import { icons, PopoverMenu, type MenuItem } from "./MobileChrome";
+import { PopoverMenu, type MenuItem } from "./MobileChrome";
 import { ConnectionPending, skillCommand } from "./Connect";
 import Help from "./Help";
 import { RelativeTime } from "./relativeTime";
 import { t, tn } from "./i18n";
 import { useReaderSettings } from "./sessionGuide";
 import HideHelp, { helpIds, useHelpShown } from "./HideHelp";
-import {
-  resolveAgentTap,
-  type AgentTap,
-} from "./agentTap";
+import { resolveAgentTap, type AgentTap } from "./agentTap";
 import { val, type ConnectionState, type Row } from "./crewApi";
 import { canStartChat } from "./projectAgents";
 import { isClosed } from "./closedTasks";
@@ -34,12 +42,11 @@ import {
   viewHashes,
   type ItemKind,
 } from "./itemLink";
+import { Button } from "./components/ui/primitives";
 
 type Data = Record<string, Row[]>;
 const connectedKey = "pocketcontext.crew.agent_connected";
-// A per-browser convenience: progress itself comes from the workspace data.
-// Since 0.37.0 the How it works row and Get started hide with "Don't show this
-// again" (HideHelp), kept on the server.
+
 function stored(key: string) {
   try {
     return localStorage.getItem(key) === "1";
@@ -79,14 +86,11 @@ export default function Home({
   seed: () => void;
   starterCrewBanner: ReactNode;
   newTask: () => void;
-  /** Opens an item; the source is the Home section it was opened from. */
   openItem: (kind: ItemKind, row: Row, source?: ListSource) => void;
-  /** Opens a pending review from Needs you (its list: approvals waiting). */
   openReview: (review: Row) => void;
   invalidAssignment: (task: Row) => boolean;
   connection: ConnectionState;
   copyEndpoint: ReactNode;
-  /** One click on a Start a session button: the workspace shows the toast. */
   onStartSession: (start: SessionStart) => void;
 }) {
   const guideRow = useHelpShown(helpIds.homeGuideRow);
@@ -98,71 +102,86 @@ export default function Home({
 
   const allTasks = [...data.tasks, ...archived.tasks];
   const activeAgents = data.agents.filter(canStartChat);
-  const connected = activeAgents.some(({ id }) =>
-    confirmedAgents.includes(id) || stored(connectedKey + "." + id),
+  const connected = activeAgents.some(
+    ({ id }) =>
+      confirmedAgents.includes(id) || stored(connectedKey + "." + id),
   );
   const agentSeen =
-    allTasks.some((x) => val(x, "created_by_agent")) || data.reviews.length > 0;
+    allTasks.some((x) => val(x, "created_by_agent")) ||
+    data.reviews.length > 0;
   const reviewed = data.reviews.some((review) =>
-    ["approved", "changes_requested", "rejected"].includes(val(review, "status")),
+    ["approved", "changes_requested", "rejected"].includes(
+      val(review, "status"),
+    ),
   );
-  const readyTasks = data.tasks.filter((task) => task.readiness === "ready" &&
-    activeAgents.some((agent) => agent.id === task.assigned_agent));
-  const firstTask = readyTasks.find((task) => task.status === "todo") ?? readyTasks[0];
-  const assignee = activeAgents.find((agent) => agent.id === firstTask?.assigned_agent);
+  const readyTasks = data.tasks.filter(
+    (task) =>
+      task.readiness === "ready" &&
+      activeAgents.some((agent) => agent.id === task.assigned_agent),
+  );
+  const firstTask =
+    readyTasks.find((task) => task.status === "todo") ?? readyTasks[0];
+  const assignee = activeAgents.find(
+    (agent) => agent.id === firstTask?.assigned_agent,
+  );
   const pasteKey = "pocketcontext.crew.prompt_pasted." + assignee?.id;
+
   const steps: { title: string; done: boolean; body: ReactNode }[] = [
     {
       title: t("Create your crew"),
       done: data.agents.length > 0,
       body: (
-        <>
-          <p>
+        <div className="space-y-3 mt-2">
+          <p className="text-sm text-[var(--pc-text-muted)] m-0">
             {t(
               "Agents are the AI workers on your team. Each one gets a brief and a place to keep what it learns. Start with five ready-made roles and edit them later.",
             )}
           </p>
-          <button className="crew-primary" disabled={busy} onClick={seed}>
+          <Button variant="primary" size="sm" disabled={busy} onClick={seed}>
+            <Sparkles size={14} />
             {t("Set up starter crew")}
-          </button>
-        </>
+          </Button>
+        </div>
       ),
     },
     {
       title: t("Connect your first agent"),
       done: activeAgents.length > 0 && (connected || agentSeen),
       body: (
-        <>
+        <div className="space-y-3 mt-2">
           <ConnectionPending connection={connection} />
           {connection.kind === "mcp" && (
             <>
-              <p>
+              <p className="text-sm text-[var(--pc-text-muted)] m-0">
                 {t(
                   "Copy this MCP server address into your agent platform, then approve the connection in Crew.",
                 )}
               </p>
-              <div className="crew-connect-address">
-                <code>{connection.url}</code>
+              <div className="crew-connect-address flex items-center justify-between gap-2.5 rounded-lg px-3 py-2">
+                <code className="flex-1 min-w-0 break-all text-xs font-mono">
+                  {connection.url}
+                </code>
                 {copyEndpoint}
               </div>
             </>
           )}
           {connection.kind === "local" && (
             <>
-              <p>
+              <p className="text-sm text-[var(--pc-text-muted)] m-0">
                 {t(
                   "Crew doesn't run agents itself. Your coding agent uses Crew through a skill. Run this once in your Crew folder.",
                 )}
               </p>
-              <div className="crew-home-endpoint">
-                <code>{skillCommand}</code>
+              <div className="rounded-lg border border-[var(--pc-border-strong)] bg-[var(--pc-surface-subtle)] px-3 py-2">
+                <code className="text-xs font-mono">{skillCommand}</code>
               </div>
             </>
           )}
-          <div className="crew-onboarding-actions">
+          <div className="flex items-center gap-3 flex-wrap">
             {(connection.kind === "mcp" || connection.kind === "local") && (
-              <button
-                className="crew-primary"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => {
                   const ids = activeAgents.map(({ id }) => id);
                   ids.forEach((id) => remember(connectedKey + "." + id));
@@ -170,108 +189,301 @@ export default function Home({
                 }}
               >
                 {t("I've connected it")}
-              </button>
+              </Button>
             )}
-            <a href={viewHashes.connect}>{t("See full setup")}</a>
+            <a
+              href={viewHashes.connect}
+              className="text-sm font-medium text-[var(--pc-accent)] hover:underline"
+            >
+              {t("See full setup")}
+            </a>
           </div>
-        </>
+        </div>
       ),
     },
     {
       title: t("Give your crew a first task"),
       done: reviewed || Boolean(firstTask),
       body: (
-        <>
-          <p>
+        <div className="space-y-3 mt-2">
+          <p className="text-sm text-[var(--pc-text-muted)] m-0">
             {t(
               "Create a task or open an existing one. Assign it to an agent, set readiness to Ready, and save.",
             )}
           </p>
-          <div className="crew-onboarding-actions">
-            <button className="crew-primary" onClick={newTask}>
-              {t("＋ New task")}
-            </button>
-            {data.tasks.length > 0 && <a href={viewHashes.board}>{t("Open Tasks")}</a>}
+          <div className="flex items-center gap-3 flex-wrap">
+            <Button
+              variant="primary"
+              size="sm"
+              aria-label={t("＋ New task")}
+              onClick={newTask}
+            >
+              <Plus size={14} aria-hidden="true" />
+              <span>{t("＋ New task").replace(/^＋\s*/, "")}</span>
+            </Button>
+            {data.tasks.length > 0 && (
+              <a
+                href={viewHashes.board}
+                className="text-sm font-medium text-[var(--pc-accent)] hover:underline"
+              >
+                {t("Open Tasks")}
+              </a>
+            )}
           </div>
-        </>
+        </div>
       ),
     },
     {
       title: t("Start the agent in a chat"),
-      done: reviewed || Boolean(assignee && (pastedFor === assignee.id || stored(pasteKey))),
+      done:
+        reviewed ||
+        Boolean(assignee && (pastedFor === assignee.id || stored(pasteKey))),
       body: assignee && firstTask && (
-        <PromptHandoff key={assignee.id} agent={assignee} task={firstTask} notify={onStartSession}
-          confirm={() => { remember(pasteKey); setPastedFor(assignee.id); }} />
+        <PromptHandoff
+          key={assignee.id}
+          agent={assignee}
+          task={firstTask}
+          notify={onStartSession}
+          confirm={() => {
+            remember(pasteKey);
+            setPastedFor(assignee.id);
+          }}
+        />
       ),
     },
     {
       title: t("Review the first draft"),
       done: reviewed,
       body: (
-        <>
-          <p>
+        <div className="space-y-3 mt-2">
+          <p className="text-sm text-[var(--pc-text-muted)] m-0">
             {t(
               "When an agent finishes a draft it asks for your approval. Approving never sends or publishes anything.",
             )}
           </p>
-          <a className="crew-home-action" href={viewHashes.reviews}>
+          <a className="pc-btn pc-btn--primary pc-btn--sm" href={viewHashes.reviews}>
             {t("Open Approvals")}
           </a>
-        </>
+        </div>
       ),
     },
   ];
+
   const current = steps.findIndex((step) => !step.done);
   const taskTitle = (review: Row) =>
     val(
       allTasks.find((x) => x.id === val(review, "task")),
       "title",
     ) || t("Untitled draft");
-  // Each section's list is also what its items' previous/next walk
-  // (listSource.ts), so both use the same helpers.
   const stuck = homeStuckTasks(data.tasks, invalidAssignment);
   const open = data.tasks.filter((x) => !isClosed(x) && !x.archived);
   const held = open.filter((x) => val(x, "readiness") !== "ready").length;
-  // Every active agent A–Z (data.agents holds only active ones); none featured.
   const agents = homeAgents(data.agents);
   const recent = homeRecent(data.tasks, data.notes);
 
   return (
-    <div className="crew-home">
+    <div className="max-w-5xl mx-auto space-y-6">
       {!getStarted && starterCrewBanner}
+
+      {/* Guide callout banner */}
       {guideRow && (
-        <div className="crew-home-guide">
-          <a href={viewHashes.guide}>
+        <div className="crew-home-guide pc-card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[var(--pc-accent-soft)]/50 border-[var(--pc-accent)]/25">
+          <a
+            href={viewHashes.guide}
+            className="flex items-center gap-2.5 text-sm text-[var(--pc-text)] no-underline hover:text-[var(--pc-accent)]"
+          >
+            <BookOpen size={16} className="text-[var(--pc-accent)] shrink-0" />
             <span>
-              <span className="crew-home-guide-lead">{t("New to Crew?")}</span>{" "}
+              <strong className="font-semibold">{t("New to Crew?")}</strong>{" "}
               {t("Read how it works")}
             </span>
           </a>
           <HideHelp id={helpIds.homeGuideRow} />
         </div>
       )}
+
+      {/* Summary stat cards (Forms HomeView style) */}
+      <section aria-label={t("Needs you")} className="space-y-4">
+        <div className="flex items-center gap-2">
+          <h2 className="text-base font-semibold tracking-tight m-0">
+            {t("Needs you")}
+          </h2>
+          <Help topic="needs-you" />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+          <a
+            href={viewHashes.reviews}
+            aria-label={tn(
+              pending.length,
+              "{n} approval waiting, open Approvals",
+              "{n} approvals waiting, open Approvals",
+            )}
+            className="pc-card p-4 sm:p-5 text-left no-underline transition-colors hover:border-[var(--pc-accent)] hover:bg-[var(--pc-surface-subtle)]/40 group block"
+          >
+            <div className="flex items-center justify-between gap-1 text-xs font-medium uppercase tracking-wider text-[var(--pc-text-muted)]">
+              <span>{t("Approvals waiting")}</span>
+              <ArrowUpRight
+                size={14}
+                className="opacity-60 group-hover:opacity-100 group-hover:text-[var(--pc-accent)] transition-opacity shrink-0"
+              />
+            </div>
+            <div className="text-3xl font-semibold mt-1.5 tabular-nums text-[var(--pc-text)]">
+              {pending.length}
+            </div>
+            <div className="text-xs text-[var(--pc-text-muted)] mt-1">
+              {pending.length > 0
+                ? t("Needs review")
+                : t("Nothing waiting for your review")}
+            </div>
+          </a>
+
+          <a
+            href={boardHeldHash}
+            aria-label={tn(
+              held,
+              "{n} task on hold, show on the Tasks board",
+              "{n} tasks on hold, show on the Tasks board",
+            )}
+            className="pc-card p-4 sm:p-5 text-left no-underline transition-colors hover:border-[var(--pc-accent)] hover:bg-[var(--pc-surface-subtle)]/40 group block"
+          >
+            <div className="flex items-center justify-between gap-1 text-xs font-medium uppercase tracking-wider text-[var(--pc-text-muted)]">
+              <span>{t("Tasks on hold")}</span>
+              <ArrowUpRight
+                size={14}
+                className="opacity-60 group-hover:opacity-100 group-hover:text-[var(--pc-accent)] transition-opacity shrink-0"
+              />
+            </div>
+            <div className="text-3xl font-semibold mt-1.5 tabular-nums text-[var(--pc-text)]">
+              {held}
+            </div>
+            <div className="text-xs text-[var(--pc-text-muted)] mt-1">
+              {tn(open.length, "{n} open task", "{n} open tasks")}
+            </div>
+          </a>
+
+          <a
+            href={viewHashes.agents}
+            className="pc-card p-4 sm:p-5 text-left no-underline transition-colors hover:border-[var(--pc-accent)] hover:bg-[var(--pc-surface-subtle)]/40 group block"
+          >
+            <div className="flex items-center justify-between gap-1 text-xs font-medium uppercase tracking-wider text-[var(--pc-text-muted)]">
+              <span>{t("Agents")}</span>
+              <ArrowUpRight
+                size={14}
+                className="opacity-60 group-hover:opacity-100 group-hover:text-[var(--pc-accent)] transition-opacity shrink-0"
+              />
+            </div>
+            <div className="text-3xl font-semibold mt-1.5 tabular-nums text-[var(--pc-text)]">
+              {agents.length}
+            </div>
+            <div className="text-xs text-[var(--pc-text-muted)] mt-1">
+              {tn(data.notes.length, "{n} note", "{n} notes")} ·{" "}
+              {tn(data.buckets.length, "{n} bucket", "{n} buckets")}
+            </div>
+          </a>
+        </div>
+
+        {(pending.length > 0 || stuck.length > 0) && (
+          <div className="crew-home-list pc-card divide-y divide-[var(--pc-border)] overflow-hidden">
+            {pending.map((review) => (
+              <button
+                key={review.id}
+                type="button"
+                onClick={() => openReview(review)}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-transparent border-0 cursor-pointer hover:bg-[var(--pc-surface-subtle)]/60 transition-colors"
+              >
+                <div className="min-w-0">
+                  <strong className="block text-sm font-medium text-[var(--pc-text)] truncate">
+                    {taskTitle(review)}
+                  </strong>
+                  <small className="text-xs text-[var(--pc-accent)] font-medium">
+                    {t("Draft waiting for your approval")}
+                  </small>
+                </div>
+                <ChevronRight
+                  size={15}
+                  className="text-[var(--pc-text-muted)] shrink-0"
+                />
+              </button>
+            ))}
+            {stuck.map((task) => (
+              <button
+                key={task.id}
+                type="button"
+                onClick={() => openItem("task", task, "home:tasks")}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-transparent border-0 cursor-pointer hover:bg-[var(--pc-surface-subtle)]/60 transition-colors"
+              >
+                <div className="min-w-0">
+                  <strong className="block text-sm font-medium text-[var(--pc-text)] truncate">
+                    {val(task, "title")}
+                  </strong>
+                  <small className="text-xs text-[var(--pc-danger)] font-medium">
+                    {task.handoff_limited === true
+                      ? t("Stopped after too many agent handoffs")
+                      : t("Assigned agent is unavailable")}
+                  </small>
+                </div>
+                <ChevronRight
+                  size={15}
+                  className="text-[var(--pc-text-muted)] shrink-0"
+                />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Onboarding stepper card */}
       {current >= 0 && getStarted && (
-        <section className="crew-home-start" aria-label={t("Get started")}>
-          <header>
-            <h2>{t("Get started")}</h2>
-            <Help topic="get-started" />
-            <span>
+        <section
+          className="pc-card p-5 sm:p-6 space-y-4"
+          aria-label={t("Get started")}
+        >
+          <header className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold m-0">
+                {t("Get started")}
+              </h2>
+              <Help topic="get-started" />
+            </div>
+            <span className="pc-chip pc-chip--accent tabular-nums">
               {t("{done} of {total} done", {
                 done: steps.filter((step) => step.done).length,
                 total: steps.length,
               })}
             </span>
           </header>
-          <ol>
+          <ol className="space-y-3 m-0 p-0 list-none">
             {steps.map((step, index) => (
               <li
                 key={step.title}
                 aria-current={index === current ? "step" : undefined}
-                className={step.done ? "done" : undefined}
+                className={`flex items-start gap-3 p-3 rounded-xl border transition-colors ${
+                  index === current
+                    ? "border-[var(--pc-accent)]/40 bg-[var(--pc-accent-soft)]/30"
+                    : "border-[var(--pc-border)] bg-[var(--pc-surface)]"
+                }`}
               >
-                <i aria-hidden="true">{step.done ? "✓" : index + 1}</i>
-                <div>
-                  <h3>
+                <span
+                  aria-hidden="true"
+                  className={`w-6 h-6 rounded-full grid place-items-center text-xs font-semibold shrink-0 mt-0.5 ${
+                    step.done
+                      ? "bg-[var(--pc-accent)] text-[var(--pc-accent-text)]"
+                      : index === current
+                        ? "bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] border border-[var(--pc-accent)]"
+                        : "bg-[var(--pc-surface-subtle)] text-[var(--pc-text-muted)]"
+                  }`}
+                >
+                  {step.done ? <Check size={13} /> : index + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3
+                    className={`text-sm font-medium m-0 ${
+                      step.done
+                        ? "line-through text-[var(--pc-text-muted)]"
+                        : "text-[var(--pc-text)]"
+                    }`}
+                  >
                     {step.title}
                     {step.done && (
                       <span className="sr-only"> {t("(done)")}</span>
@@ -282,69 +494,22 @@ export default function Home({
               </li>
             ))}
           </ol>
-          <HideHelp id={helpIds.homeGetStarted} />
+          <div className="pt-1">
+            <HideHelp id={helpIds.homeGetStarted} />
+          </div>
         </section>
       )}
-      <section className="crew-home-section" aria-label={t("Needs you")}>
-        <div className="crew-title-row">
-          <h2>{t("Needs you")}</h2>
-          <Help topic="needs-you" />
-        </div>
-        <div className="crew-home-tiles">
-          <a
-            href={viewHashes.reviews}
-            aria-label={tn(
-              pending.length,
-              "{n} approval waiting, open Approvals",
-              "{n} approvals waiting, open Approvals",
-            )}
-          >
-            <b>{pending.length}</b>
-            {t("Approvals waiting")}
-          </a>
-          <a
-            href={boardHeldHash}
-            aria-label={tn(
-              held,
-              "{n} task on hold, show on the Tasks board",
-              "{n} tasks on hold, show on the Tasks board",
-            )}
-          >
-            <b>{held}</b>
-            {t("Tasks on hold")}
-          </a>
-        </div>
-        {(pending.length > 0 || stuck.length > 0) && (
-          <div className="crew-home-list">
-            {pending.map((review) => (
-              <button key={review.id} onClick={() => openReview(review)}>
-                <strong>{taskTitle(review)}</strong>
-                <small>{t("Draft waiting for your approval")}</small>
-              </button>
-            ))}
-            {stuck.map((task) => (
-              <button
-                key={task.id}
-                onClick={() => openItem("task", task, "home:tasks")}
-              >
-                <strong>{val(task, "title")}</strong>
-                <small>
-                  {task.handoff_limited === true
-                    ? t("Stopped after too many agent handoffs")
-                    : t("Assigned agent is unavailable")}
-                </small>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
+
+      {/* Agents list */}
       {agents.length > 0 && (
-        <section className="crew-home-section" aria-label={t("Agents")}>
-          <div className="crew-title-row">
-            <h2>{t("Agents")}</h2>
+        <section className="space-y-3" aria-label={t("Agents")}>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold tracking-tight m-0">
+              {t("Agents")}
+            </h2>
             <Help topic="tapping-an-agent" />
           </div>
-          <ul className="crew-home-agents">
+          <ul className="pc-card divide-y divide-[var(--pc-border)] m-0 p-0 list-none overflow-hidden">
             {agents.map((agent) => (
               <AgentRow
                 key={agent.id}
@@ -359,25 +524,48 @@ export default function Home({
           </ul>
         </section>
       )}
+
+      {/* Recent items */}
       {recent.length > 0 && (
-        <section className="crew-home-section" aria-label={t("Recent")}>
-          <h2>{t("Recent")}</h2>
-          <div className="crew-home-list">
+        <section className="space-y-3" aria-label={t("Recent")}>
+          <h2 className="text-base font-semibold tracking-tight m-0">
+            {t("Recent")}
+          </h2>
+          <div className="crew-home-list pc-card divide-y divide-[var(--pc-border)] overflow-hidden">
             {recent.map(({ kind, row }) => (
               <button
                 key={row.id}
+                type="button"
                 onClick={() => openItem(kind, row, "home:recent")}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-transparent border-0 cursor-pointer hover:bg-[var(--pc-surface-subtle)]/60 transition-colors"
               >
-                <strong>{val(row, "title")}</strong>
-                <small>
-                  {kind === "task" ? t("Task") : t("Note")}
-                  {val(row, "updated") && (
-                    <>
-                      {" · "}
-                      <RelativeTime value={val(row, "updated")} />
-                    </>
-                  )}
-                </small>
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-7 h-7 rounded-lg bg-[var(--pc-surface-subtle)] text-[var(--pc-text-muted)] grid place-items-center shrink-0">
+                    {kind === "task" ? (
+                      <Kanban size={14} />
+                    ) : (
+                      <FileText size={14} />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <strong className="block text-sm font-medium text-[var(--pc-text)] truncate">
+                      {val(row, "title")}
+                    </strong>
+                    <small className="text-xs text-[var(--pc-text-muted)]">
+                      {kind === "task" ? t("Task") : t("Note")}
+                      {val(row, "updated") && (
+                        <>
+                          {" · "}
+                          <RelativeTime value={val(row, "updated")} />
+                        </>
+                      )}
+                    </small>
+                  </div>
+                </div>
+                <ChevronRight
+                  size={15}
+                  className="text-[var(--pc-text-muted)] shrink-0"
+                />
               </button>
             ))}
           </div>
@@ -387,27 +575,44 @@ export default function Home({
   );
 }
 
-function PromptHandoff({ agent, task, notify, confirm }: {
+function PromptHandoff({
+  agent,
+  task,
+  notify,
+  confirm,
+}: {
   agent: Row;
   task: Row;
   notify: (start: SessionStart) => void;
   confirm: () => void;
 }) {
   const session = useSessionStart(agent, notify);
-  return <>
-    <p>{t("Copy the prompt for {name}, paste it into a chat connected to Crew, and send it. Then ask the agent to work on “{task}”.", { name: val(agent, "name"), task: val(task, "title") })}</p>
-    <div className="crew-onboarding-actions crew-prompt-actions">
-      <button className="crew-primary" disabled={session.loading} onClick={() => void session.start()}>{t("Copy startup prompt")}</button>
-      <button onClick={confirm}>{t("I've pasted and sent the prompt")}</button>
+  return (
+    <div className="space-y-3 mt-2">
+      <p className="text-sm text-[var(--pc-text-muted)] m-0">
+        {t(
+          "Copy the prompt for {name}, paste it into a chat connected to Crew, and send it. Then ask the agent to work on “{task}”.",
+          { name: val(agent, "name"), task: val(task, "title") },
+        )}
+      </p>
+      <div className="flex items-center gap-2 flex-wrap">
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={session.loading}
+          onClick={() => void session.start()}
+        >
+          {t("Copy startup prompt")}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={confirm}>
+          {t("I've pasted and sent the prompt")}
+        </Button>
+      </div>
+      {session.guide}
     </div>
-    {session.guide}
-  </>;
+  );
 }
 
-/**
- * One agent's open work in a few words: up to two of in review, in progress,
- * on hold and to do (in that order), or "No open tasks".
- */
 export function agentStatus(agent: Row, open: Row[]) {
   const mine = open.filter((x) => val(x, "assigned_agent") === agent.id);
   const count = (match: (task: Row) => boolean) => mine.filter(match).length;
@@ -445,15 +650,11 @@ type AgentRowProps = {
   agent: Row;
   agents: Row[];
   status: string;
-  /** Settings > Tapping an agent. */
   tap: AgentTap;
   openItem: (kind: ItemKind, row: Row, source?: ListSource) => void;
   onStartSession: (start: SessionStart) => void;
 };
 
-/**
- * Nonhuman agents share session instructions across manual and automatic startup.
- */
 function SessionAgentRow(props: AgentRowProps) {
   const session = useSessionStart(props.agent, props.onStartSession);
   const rowCopy = useCopyFeedback();
@@ -465,8 +666,12 @@ function SessionAgentRow(props: AgentRowProps) {
       copyPrompt={() => void rowCopy.run(session.start)}
       copyIcon={<CopyGlyph state={rowCopy.state} />}
       moreIcon={<CopyGlyph state={menuCopy.state} idle="more" />}
-      extra={chatMenuItems(session.loading, <CopyGlyph state={menuCopy.state} />,
-        () => void menuCopy.run(session.start), session.openGuide)}
+      extra={chatMenuItems(
+        session.loading,
+        <CopyGlyph state={menuCopy.state} />,
+        () => void menuCopy.run(session.start),
+        session.openGuide,
+      )}
     >
       {session.guide}
     </AgentRowView>
@@ -481,11 +686,6 @@ function AgentRow(props: AgentRowProps) {
   );
 }
 
-/**
- * An agent on Home (0.34.0): initials, name and status. Since 0.36.0 a tap
- * anywhere on the row but ⋯ runs the action chosen in Settings > Tapping an
- * agent (Open agent by default). A separate button copies a nonhuman agent's instructions.
- */
 function AgentRowView({
   agent,
   agents,
@@ -512,7 +712,11 @@ function AgentRowView({
   const showTasks = () => {
     location.hash = boardAgentHash(agent.id);
   };
-  const startup = copyPrompt ? (agent.chat_start === "webhook" ? "webhook" : "manual") : "person";
+  const startup = copyPrompt
+    ? agent.chat_start === "webhook"
+      ? "webhook"
+      : "manual"
+    : "person";
   const action = resolveAgentTap(tap, agent);
   const run = () => {
     if (action === "copy_prompt" && copyPrompt) copyPrompt();
@@ -520,48 +724,64 @@ function AgentRowView({
     else open();
   };
   return (
-    <li>
+    <li className="flex items-center gap-2 px-4 py-3 hover:bg-[var(--pc-surface-subtle)]/50 transition-colors">
       <button
         type="button"
-        className="crew-home-agent"
         onClick={run}
+        className="crew-home-agent flex-1 min-w-0 flex items-center gap-3 text-left bg-transparent border-0 p-0 cursor-pointer"
       >
         <span className="crew-avatar" aria-hidden="true">
           {agentInitials(name, agents)}
         </span>
-        <span className="crew-home-agent-text">
-          <strong>{name}</strong>
-          <span className="crew-home-agent-meta">
-            <span className="crew-home-startup-badge" data-start={startup}>
-              {startup === "person" ? t("Person") : startup === "webhook" ? t("Automatic startup") : t("Manual start")}
+        <span className="min-w-0 flex-1">
+          <strong className="block text-sm font-medium text-[var(--pc-text)] truncate">
+            {name}
+          </strong>
+          <span className="flex flex-wrap items-center gap-1.5 mt-0.5">
+            <span
+              className={`crew-home-startup-badge pc-chip ${
+                startup === "webhook"
+                  ? "pc-chip--accent"
+                  : "pc-chip--neutral"
+              }`}
+              data-start={startup}
+            >
+              {startup === "person"
+                ? t("Person")
+                : startup === "webhook"
+                  ? t("Automatic startup")
+                  : t("Manual start")}
             </span>
-            <small>{status}</small>
+            <small className="text-xs text-[var(--pc-text-muted)]">
+              {status}
+            </small>
           </span>
         </span>
       </button>
       {copyPrompt && (
-        <button
-          type="button"
-          className="crew-copy-control crew-copy-icon"
+        <Button
+          variant="ghost"
+          size="icon"
           aria-label={t("Copy startup prompt for {name}", { name })}
           title={t("Copy startup prompt for {name}", { name })}
           disabled={preparing}
           onClick={copyPrompt}
         >
           {copyIcon}
-        </button>
+        </Button>
       )}
-      <button
-        type="button"
-        className="crew-home-agent-more crew-micon"
+      <Button
+        variant="ghost"
+        size="icon"
+        className="crew-home-agent-more"
         aria-label={t("More for {name}", { name })}
         title={t("More")}
         aria-haspopup="dialog"
         aria-expanded={!!menu}
-        onClick={(e) => setMenu(e.currentTarget)}
+        onClick={(e) => setMenu(e.currentTarget as HTMLElement)}
       >
-        {moreIcon ?? icons.more}
-      </button>
+        {moreIcon ?? <MoreHorizontal size={16} />}
+      </Button>
       {menu && (
         <PopoverMenu
           label={name}

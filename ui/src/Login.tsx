@@ -10,6 +10,7 @@ import {
 import Brand from "./Brand";
 import { t } from "./i18n";
 import { api, localIdentity, type AuthMode } from "./api";
+import { Button } from "./components/ui/primitives";
 import {
   clearLoginReturn,
   loginReturnHash,
@@ -70,10 +71,13 @@ const dropReturnKey = "pocketcontext.reader.dropReturn";
 
 function rememberDropReturn() {
   try {
-    sessionStorage.setItem(dropReturnKey, JSON.stringify({
-      hash: location.hash,
-      expires: Date.now() + 5 * 60 * 1000,
-    }));
+    sessionStorage.setItem(
+      dropReturnKey,
+      JSON.stringify({
+        hash: location.hash,
+        expires: Date.now() + 5 * 60 * 1000,
+      }),
+    );
   } catch {
     // Sign-in can still return to the workspace root without session storage.
   }
@@ -85,8 +89,13 @@ function takeDropReturn(): string {
     sessionStorage.removeItem(dropReturnKey);
     if (!saved) return "";
     const target = JSON.parse(saved);
-    if (typeof target.hash === "string" && target.hash.startsWith("#/") &&
-        typeof target.expires === "number" && target.expires > Date.now()) return target.hash;
+    if (
+      typeof target.hash === "string" &&
+      target.hash.startsWith("#/") &&
+      typeof target.expires === "number" &&
+      target.expires > Date.now()
+    )
+      return target.hash;
   } catch {
     // A missing or malformed return target falls back to the workspace root.
   }
@@ -110,7 +119,11 @@ export default function Login({
     const state = query.get("state");
     if (!code || !state) return;
     completedDropReturn.current = true;
-    history.replaceState(null, "", location.pathname + location.search + takeDropReturn());
+    history.replaceState(
+      null,
+      "",
+      location.pathname + location.search + takeDropReturn(),
+    );
     void api.loginWithDrop(code, state).catch(() => {
       setError("Could not sign in with Drop. Try again or use the email code.");
     });
@@ -126,19 +139,25 @@ export default function Login({
   const redeeming = useRef(false);
   const [link, setLink] = useState(emailLink);
   const [linkFailed, setLinkFailed] = useState(false);
+
   useEffect(() => {
     let active = true;
     setError("");
     api
-      .loginMode((enabled) => { if (active) setDropSignIn(enabled); })
+      .loginMode((enabled) => {
+        if (active) setDropSignIn(enabled);
+      })
       .then((value) => {
         if (active) setMode(value);
       })
-      .catch((error) => {
+      .catch((err) => {
         if (!active) return;
-        if (error?.status === 401 && import.meta.env.DEV &&
-            import.meta.env.VITE_CREW_GROK_SIMULATOR === "1" &&
-            window.localStorage.getItem("pocketcontext.rehearsal.gateway") === "1") {
+        if (
+          err?.status === 401 &&
+          import.meta.env.DEV &&
+          import.meta.env.VITE_CREW_GROK_SIMULATOR === "1" &&
+          window.localStorage.getItem("pocketcontext.rehearsal.gateway") === "1"
+        ) {
           rememberLoginReturn(window.location.hash);
           window.location.replace("/_gateway/login");
           return;
@@ -149,6 +168,7 @@ export default function Login({
       active = false;
     };
   }, [retry]);
+
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
     setError("");
@@ -164,6 +184,7 @@ export default function Login({
       setBusy(false);
     }
   };
+
   const password = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -172,24 +193,25 @@ export default function Login({
       onEmailComplete?.();
     });
   };
+
   const email = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const address = String(form.get("email"));
+    const addr = String(form.get("email"));
     const hash = location.hash;
-    setAddress(address);
+    setAddress(addr);
     void run(async () => {
-      const id = await api.requestEmailLogin(address);
+      const id = await api.requestEmailLogin(addr);
       const target = loginReturnHash(hash);
       if (target) rememberLoginReturn(target);
-      // Asking again from a spent link's #/login view keeps the original target.
       else if (!hash.startsWith("#/login")) clearLoginReturn();
       setOtpId(id);
       setCode("");
       setCodeSpent(false);
-      setSentTo(address);
+      setSentTo(addr);
     });
   };
+
   const redeem = (value: string) => {
     if (redeeming.current) return;
     if (value.length !== codeLength) {
@@ -207,21 +229,22 @@ export default function Login({
       } finally {
         redeeming.current = false;
       }
-      // The link flow returns to the stored target; here the address never left it.
       if (onEmailComplete) onEmailComplete();
       else clearLoginReturn();
     });
   };
+
   const enterCode = (value: string) => {
     const digits = codeDigits(value);
     setCode(digits);
     if (digits.length === codeLength) redeem(digits);
   };
+
   const pasteCode = (event: ClipboardEvent<HTMLInputElement>) => {
-    // maxLength would cut "123 456" before the spaces are stripped.
     event.preventDefault();
     enterCode(event.clipboardData.getData("text"));
   };
+
   const newCode = () => {
     setSentTo("");
     setOtpId("");
@@ -229,6 +252,7 @@ export default function Login({
     setCodeSpent(false);
     setError("");
   };
+
   const confirm = () =>
     void run(async () => {
       if (!link) return;
@@ -241,49 +265,72 @@ export default function Login({
       setLink(undefined);
       onEmailComplete?.();
     });
+
   return (
-    <main className="login-shell">
-      <section className="login-card">
-        <div className="crew-logo">
-          <Brand />
-          <strong>Crew</strong>
-        </div>
+    <main className="min-h-dvh grid place-items-center p-6 bg-[var(--pc-bg)] text-[var(--pc-text)]">
+      <section
+        className="pc-card w-full max-w-[410px] p-7 space-y-5"
+        aria-labelledby="sign-in-title"
+      >
+        <Brand />
+
         {mode === null && !error && (
-          <p role="status">{t("Loading sign-in options…")}</p>
+          <p role="status" className="text-sm text-[var(--pc-text-muted)]">
+            {t("Loading sign-in options…")}
+          </p>
         )}
+
         {mode === null && error && (
-          <button
-            className="primary-button"
+          <Button
+            variant="primary"
+            className="w-full"
             onClick={() => setRetry((value) => value + 1)}
           >
             {t("Try again")}
-          </button>
+          </Button>
         )}
+
         {mode === "password" && (
           <>
-            <h1>{t("Log in to Crew")}</h1>
-            <form onSubmit={password}>
+            <div>
+              <h1
+                id="sign-in-title"
+                className="text-2xl font-semibold tracking-tight"
+              >
+                {t("Log in to Crew")}
+              </h1>
+              <p className="text-sm text-[var(--pc-text-muted)] mt-1">
+                {t("Access your PocketContext Crew workspace.")}
+              </p>
+            </div>
+            <form key="password-form" className="space-y-4" onSubmit={password}>
               <input
                 type="hidden"
                 name="username"
                 autoComplete="username"
                 value={localIdentity}
               />
-              <label>
-                {t("Password")}
+              <label className="block space-y-1.5 text-sm font-medium">
+                <span>{t("Password")}</span>
                 <input
                   required
                   autoFocus
                   name="password"
                   type="password"
                   autoComplete="current-password"
+                  className="pc-input"
                 />
               </label>
-              <button className="primary-button" disabled={busy}>
+              <Button
+                variant="primary"
+                type="submit"
+                disabled={busy}
+                className="w-full"
+              >
                 {t("Sign in")}
-              </button>
+              </Button>
             </form>
-            <p className="login-hint">
+            <p className="text-xs text-[var(--pc-text-muted)] leading-relaxed">
               {fillNodes(
                 t(
                   "Use the password you chose with {init}, or run {open} to sign in with a single-use link.",
@@ -296,48 +343,66 @@ export default function Login({
             </p>
           </>
         )}
+
         {(mode === "email" || mode === "email-code") &&
           (link && mode === "email" ? (
             link.otpId && !linkFailed ? (
-              <>
-                <h1 className="sr-only">{t("Log in to Crew")}</h1>
-                <button
-                  className="primary-button"
-                  autoFocus
+              <div className="space-y-4">
+                <h1 id="sign-in-title" className="sr-only">
+                  {t("Log in to Crew")}
+                </h1>
+                <Button
+                  variant="primary"
+                  className="w-full"
                   disabled={busy}
                   onClick={confirm}
                 >
                   {t("Continue to Crew")}
-                </button>
-              </>
+                </Button>
+              </div>
             ) : (
-              <>
-                <h1>{t("This link no longer works")}</h1>
-                <button
-                  className="primary-button"
-                  autoFocus
+              <div className="space-y-4">
+                <h1
+                  id="sign-in-title"
+                  className="text-2xl font-semibold tracking-tight"
+                >
+                  {t("This link no longer works")}
+                </h1>
+                <Button
+                  variant="primary"
+                  className="w-full"
                   onClick={() => {
                     setLink(undefined);
                     setLinkFailed(false);
                   }}
                 >
                   {t("Send a new link")}
-                </button>
-              </>
+                </Button>
+              </div>
             )
           ) : sentTo ? (
-            <>
-              <h1>{t("Check your inbox")}</h1>
-              <p role="status">
-                {t(
-                  mode === "email-code"
-                    ? "If {address} is the owner's address, enter the code from the email here within 15 minutes."
-                    : "If {address} is the owner's address, a sign-in code and link are on their way. They work for 15 minutes.",
-                  { address: sentTo },
-                )}
-              </p>
+            <div className="space-y-4">
+              <div>
+                <h1
+                  id="sign-in-title"
+                  className="text-2xl font-semibold tracking-tight"
+                >
+                  {t("Check your inbox")}
+                </h1>
+                <p
+                  role="status"
+                  className="text-sm text-[var(--pc-text-muted)] mt-1"
+                >
+                  {t(
+                    mode === "email-code"
+                      ? "If {address} is the owner's address, enter the code from the email here within 15 minutes."
+                      : "If {address} is the owner's address, a sign-in code and link are on their way. They work for 15 minutes.",
+                    { address: sentTo },
+                  )}
+                </p>
+              </div>
               {mode === "email" && (
-                <p className="login-code-hint">
+                <p className="text-xs text-[var(--pc-text-muted)]">
                   {isStandaloneApp()
                     ? t(
                         "Enter the code from the email here. The link in the email opens your browser, not this app.",
@@ -348,20 +413,22 @@ export default function Login({
                 </p>
               )}
               {codeSpent ? (
-                <button className="primary-button" autoFocus onClick={newCode}>
+                <Button variant="primary" className="w-full" onClick={newCode}>
                   {t("Send a new code")}
-                </button>
+                </Button>
               ) : (
                 <form
+                  key="code-form"
+                  className="space-y-3"
                   onSubmit={(event) => {
                     event.preventDefault();
                     redeem(code);
                   }}
                 >
-                  <label>
-                    {t("Code from the email")}
+                  <label className="block space-y-1.5 text-sm font-medium">
+                    <span>{t("Code from the email")}</span>
                     <input
-                      className="login-code"
+                      className="pc-input text-center tracking-[0.25em] font-mono text-base"
                       required
                       autoFocus
                       name="code"
@@ -376,27 +443,54 @@ export default function Login({
                       onPaste={pasteCode}
                     />
                   </label>
-                  <button className="primary-button" disabled={busy}>
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    disabled={busy}
+                    className="w-full"
+                  >
                     {t("Sign in")}
-                  </button>
+                  </Button>
                 </form>
               )}
-              <button className="login-link" onClick={newCode}>
+              <button
+                type="button"
+                className="text-xs underline text-[var(--pc-text-muted)] hover:text-[var(--pc-text)] bg-transparent border-0 p-0 cursor-pointer"
+                onClick={newCode}
+              >
                 {t("Use a different email")}
               </button>
-            </>
+            </div>
           ) : (
-            <>
-              <h1>{t("Log in to Crew")}</h1>
+            <div className="space-y-4">
+              <div>
+                <h1
+                  id="sign-in-title"
+                  className="text-2xl font-semibold tracking-tight"
+                >
+                  {t("Log in to Crew")}
+                </h1>
+                <p className="text-sm text-[var(--pc-text-muted)] mt-1">
+                  {t("Access your PocketContext Crew workspace.")}
+                </p>
+              </div>
               {dropSignIn && (
-                <div className="login-methods">
-                  <a className="primary-button" href="/api/drop/sign-in" onClick={rememberDropReturn}>{t("Sign in with Drop")}</a>
-                  <p className="login-method-divider">{t("Or sign in by email")}</p>
+                <div className="space-y-2">
+                  <a
+                    className="pc-btn pc-btn--primary w-full"
+                    href="/api/drop/sign-in"
+                    onClick={rememberDropReturn}
+                  >
+                    {t("Sign in with Drop")}
+                  </a>
+                  <p className="text-xs text-center text-[var(--pc-text-muted)]">
+                    {t("Or sign in by email")}
+                  </p>
                 </div>
               )}
-              <form onSubmit={email}>
-                <label>
-                  {t("Email")}
+              <form key="email-form" className="space-y-3" onSubmit={email}>
+                <label className="block space-y-1.5 text-sm font-medium">
+                  <span>{t("Email")}</span>
                   <input
                     required
                     autoFocus={!dropSignIn}
@@ -405,16 +499,27 @@ export default function Login({
                     autoComplete="email"
                     maxLength={255}
                     defaultValue={address}
+                    placeholder="you@example.com"
+                    className="pc-input"
                   />
                 </label>
-                <button className={dropSignIn ? "primary-button secondary-button" : "primary-button"} disabled={busy}>
+                <Button
+                  variant={dropSignIn ? "secondary" : "primary"}
+                  type="submit"
+                  disabled={busy}
+                  className="w-full"
+                >
                   {t("Email me a sign-in code")}
-                </button>
+                </Button>
               </form>
-            </>
+            </div>
           ))}
+
         {error && (
-          <p role="alert" className="login-error">
+          <p
+            role="alert"
+            className="text-sm rounded-lg px-3 py-2 bg-[var(--pc-danger-soft)] text-[var(--pc-danger)]"
+          >
             {error}
           </p>
         )}

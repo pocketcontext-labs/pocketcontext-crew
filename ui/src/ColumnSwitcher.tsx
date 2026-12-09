@@ -1,24 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { t, tn } from "./i18n";
-import { icons } from "./MobileChrome";
+import { Button } from "./components/ui/primitives";
 
 export type SwitcherColumn = {
   status: string;
   label: string;
   count: number;
-  /** A longer description, shown under the name in the picker and on hover. */
   hint?: string;
 };
 
-/**
- * The phone's one fixed switcher: `‹  To do · 6  (1 of 4)  ›` on the board and
- * `‹  All · 402  (1 of 10)  ›` on Notes, identical apart from the name, live
- * count and position. The row has a fixed height with the plain label centred
- * between previous and next, which stay in place and turn disabled at the
- * ends; the name opens a picker listing every option with its live count.
- * There is no swipe and there are no dots. The Shared page uses it on every
- * width for its statuses (`‹  Live · 3  (2 of 4)  ›`).
- */
 export default function ColumnSwitcher({
   columns,
   current,
@@ -31,7 +22,6 @@ export default function ColumnSwitcher({
   columns: SwitcherColumn[];
   current: string;
   onSelect: (status: string) => void;
-  /** What one option is called in labels: "column", "bucket", "status". */
   item?: string;
   pickerLabel?: string;
   noun?: [string, string];
@@ -65,7 +55,7 @@ export default function ColumnSwitcher({
     };
   }, [open]);
   if (!column) return null;
-  // Whole sentences per kind of option, so each language orders them.
+
   const bucket = item === "bucket";
   const status = item === "status";
   const previous = bucket
@@ -91,82 +81,102 @@ export default function ColumnSwitcher({
       ? t("Status {name}, {count}, {i} of {total}. Choose a status", where)
       : t("Column {name}, {count}, {i} of {total}. Choose a column", where);
   const go = (to: number) => {
-    const next = columns[to];
-    if (next) onSelect(next.status);
+    const nextCol = columns[to];
+    if (nextCol) onSelect(nextCol.status);
   };
+
   return (
-    <div className={`crew-column-switcher ${className}`.trim()} ref={root}>
-      <button
-        type="button"
-        className="crew-switch-step"
+    <div
+      className={`crew-column-switcher sticky top-[56px] z-20 pc-card p-1.5 flex items-center justify-between gap-1 ${className}`.trim()}
+      ref={root}
+    >
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label={previous}
         title={previous}
         disabled={index === 0}
         onClick={() => go(index - 1)}
       >
-        {icons.chevronLeft}
-      </button>
+        <ChevronLeft size={16} />
+      </Button>
+
       <button
         type="button"
         ref={toggle}
-        className="crew-switch-name"
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={open ? `${id}-picker` : undefined}
         aria-label={nameLabel}
         title={column.hint}
         onClick={() => setOpen((value) => !value)}
+        className="crew-switch-name flex-1 min-w-0 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-transparent border-0 text-sm cursor-pointer hover:bg-[var(--pc-surface-subtle)] transition-colors"
       >
-        <span className="crew-switch-title">
-          <strong>{column.label}</strong>
-          <span className="crew-switch-count">· {column.count}</span>
-          <span className="crew-switch-of">
-            {t("({i} of {total})", { i: index + 1, total: columns.length })}
-          </span>
+        <strong className="font-semibold text-[var(--pc-text)] truncate">
+          {column.label}
+        </strong>
+        <span className="crew-switch-count text-xs font-semibold text-[var(--pc-accent)] tabular-nums">
+          · {column.count}
         </span>
+        <span className="text-xs text-[var(--pc-text-muted)] tabular-nums">
+          {t("({i} of {total})", { i: index + 1, total: columns.length })}
+        </span>
+        <ChevronDown size={14} className="text-[var(--pc-text-muted)] shrink-0" />
       </button>
-      <button
-        type="button"
-        className="crew-switch-step"
+
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label={next}
         title={next}
         disabled={index === columns.length - 1}
         onClick={() => go(index + 1)}
       >
-        {icons.chevronRight}
-      </button>
+        <ChevronRight size={16} />
+      </Button>
+
       {open && (
         <div
           id={`${id}-picker`}
-          className="crew-switch-picker"
           role="group"
           aria-label={t(pickerLabel)}
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 pc-card p-1.5 shadow-lg max-h-[60dvh] overflow-y-auto space-y-0.5"
         >
-          {columns.map((c) => (
-            <button
-              type="button"
-              key={c.status}
-              aria-current={c.status === column.status ? "true" : undefined}
-              onClick={() => {
-                setOpen(false);
-                onSelect(c.status);
-                toggle.current?.focus();
-              }}
-            >
-              {c.hint ? (
-                <span className="crew-switch-pick-name">
-                  {c.label}
-                  <small>{c.hint}</small>
+          {columns.map((c) => {
+            const active = c.status === column.status;
+            return (
+              <button
+                type="button"
+                key={c.status}
+                aria-current={active ? "true" : undefined}
+                onClick={() => {
+                  setOpen(false);
+                  onSelect(c.status);
+                  toggle.current?.focus();
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm text-left border-0 cursor-pointer transition-colors ${
+                  active
+                    ? "bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] font-medium"
+                    : "bg-transparent text-[var(--pc-text)] hover:bg-[var(--pc-surface-subtle)]"
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate">{c.label}</div>
+                  {c.hint && (
+                    <div className="text-xs text-[var(--pc-text-muted)] truncate">
+                      {c.hint}
+                    </div>
+                  )}
+                </div>
+                <span className="text-xs font-semibold tabular-nums opacity-80">
+                  {c.count}
                 </span>
-              ) : (
-                <span>{c.label}</span>
-              )}
-              <span className="crew-switch-pick-count">{c.count}</span>
-              <span className="crew-switch-check" aria-hidden="true">
-                {c.status === column.status ? "✓" : ""}
-              </span>
-            </button>
-          ))}
+                <span className="w-4 text-right font-semibold" aria-hidden="true">
+                  {active ? "✓" : ""}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

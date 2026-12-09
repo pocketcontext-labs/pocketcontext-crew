@@ -2,6 +2,15 @@ import WorkspaceCopies from "./WorkspaceCopies";
 import CustomDomainSettings from "./CustomDomainSettings";
 import { agentTapSettingsHash } from "./itemLink";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  LogOut,
+  Moon,
+  Sun,
+} from "lucide-react";
 import { languages, t, useLanguage, setLanguage, type Language } from "./i18n";
 import { localIdentity, pb } from "./api";
 import { crewApi, val, type Row, type ServerVersion } from "./crewApi";
@@ -16,47 +25,48 @@ import {
   type TapAction,
 } from "./agentTap";
 import { homeAgents } from "./listSource";
-import { icons } from "./MobileChrome";
 import { saveSettings, showAllHelp, useReaderSettings } from "./sessionGuide";
+import { useColorScheme } from "./theme";
+import {
+  Button,
+  SegmentedControl,
+  SegmentedControlItem,
+  Switch,
+} from "./components/ui/primitives";
 import "./settings.css";
 
 export type { ServerVersion } from "./crewApi";
 
 type Picker =
-  { kind: "language" } | { kind: "all" } | { kind: "agent"; agent: Row };
+  | { kind: "language" }
+  | { kind: "all" }
+  | { kind: "agent"; agent: Row };
 
-/**
- * Settings (0.36.0), from More on a phone and the sidebar on a desktop:
- * Language, Tapping an agent (what a tap on an agent row on Home runs),
- * Help (0.37.0: Show all help again clears every "Don't show this again"),
- * Account with Sign out, and About with the server version and build. Each
- * choice opens a list with a check on the current value and applies at once;
- * the server keeps it (crew_settings), so it holds across browsers.
- */
 export default function Settings({
   agents,
   serverVersion,
   onSignOut,
 }: {
-  /** The active agents. */
   agents: Row[];
-  /** undefined while checking, null when unavailable. */
   serverVersion: ServerVersion | null | undefined;
   onSignOut: () => void;
 }) {
   const language = useLanguage();
+  const [scheme, setScheme] = useColorScheme();
   const prefs = useReaderSettings();
   const [picker, setPicker] = useState<Picker | null>(null);
   const [error, setError] = useState("");
   const [savingLine, setSavingLine] = useState(false);
   const lineColorInput = useRef<HTMLInputElement>(null);
-  const [toast, setToast] = useState(0);
+  const [toastCount, setToastCount] = useState(0);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
   const tapHeading = useRef<HTMLHeadingElement>(null);
+
   useEffect(() => {
     if (location.hash === agentTapSettingsHash) tapHeading.current?.focus();
   }, []);
+
   const tap = prefs.agentTap;
   const save = (patch: Parameters<typeof saveSettings>[0]) => {
     setError("");
@@ -73,8 +83,7 @@ export default function Settings({
     await save(patch);
     setSavingLine(false);
   };
-  // The native change event commits a color once when the picker accepts it.
-  // React's onChange also fires for intermediate colors while dragging.
+
   useEffect(() => {
     const input = lineColorInput.current;
     if (!input) return;
@@ -86,13 +95,19 @@ export default function Settings({
     input.value = prefs.instanceLineColor;
     input.addEventListener("change", commit);
     return () => input.removeEventListener("change", commit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picker, prefs.instanceLineColor]);
+
   const chooseLanguage = (lang: Language) => {
     setLanguage(lang);
-    save({ language: lang });
+    void save({ language: lang });
   };
+
   const status = error ? (
-    <p className="crew-settings-error" role="alert">
+    <p
+      className="text-sm rounded-lg px-3 py-2 bg-[var(--pc-danger-soft)] text-[var(--pc-danger)]"
+      role="alert"
+    >
       {error}
     </p>
   ) : null;
@@ -106,7 +121,6 @@ export default function Settings({
             label={t("Language")}
             options={languages.map((l) => ({
               value: l.code,
-              // Each language is named in its own language.
               label: <span lang={l.code}>{l.name}</span>,
             }))}
             current={language}
@@ -118,7 +132,7 @@ export default function Settings({
     if (picker.kind === "all")
       return (
         <PickerPage title={t("All agents")} onBack={back}>
-          <p className="crew-settings-hint">
+          <p className="text-xs text-[var(--pc-text-muted)] m-0">
             {t("Agents without their own choice do this.")}
           </p>
           <Choices
@@ -129,11 +143,8 @@ export default function Settings({
             }))}
             current={allAgentsAction(tap)}
             onChoose={(value) =>
-              save({
-                agent_tap: withAllAgents(
-                  tap,
-                  value as TapAction,
-                ),
+              void save({
+                agent_tap: withAllAgents(tap, value as TapAction),
               })
             }
           />
@@ -142,9 +153,8 @@ export default function Settings({
       );
     const agent = agents.find((x) => x.id === picker.agent.id) ?? picker.agent;
     return (
-      // The agent's name is the owner's content, never translated.
       <PickerPage title={val(agent, "name")} onBack={back}>
-        <p className="crew-settings-hint">
+        <p className="text-xs text-[var(--pc-text-muted)] m-0">
           {t("Only actions already in this agent's menu.")}
         </p>
         <Choices
@@ -155,7 +165,7 @@ export default function Settings({
           }))}
           current={resolveAgentTap(tap, agent)}
           onChoose={(value) =>
-            save({
+            void save({
               agent_tap: withAgentAction(tap, agent.id, value as TapAction),
             })
           }
@@ -177,60 +187,108 @@ export default function Settings({
   const listed = homeAgents(agents);
 
   return (
-    <div className="crew-settings">
+    <div className="crew-settings space-y-5">
       {status}
-      <ul className="crew-settings-group" aria-label={t("Language")}>
-        <li>
-          <Row
-            label={t("Language")}
-            value={<span lang={language}>{languageName}</span>}
-            onClick={() => setPicker({ kind: "language" })}
-          />
-        </li>
-      </ul>
 
-      <section aria-labelledby="crew-settings-appearance">
-        <h2 id="crew-settings-appearance">{t("Appearance")}</h2>
-        <ul className="crew-settings-group">
+      {/* Language */}
+      <section className="pc-card overflow-hidden">
+        <ul
+          className="divide-y divide-[var(--pc-border)] m-0 p-0 list-none"
+          aria-label={t("Language")}
+        >
           <li>
-            <label className="crew-settings-row">
-              <span className="crew-settings-label">{t("Show instance line")}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                disabled={savingLine || !prefs.loaded}
-                checked={prefs.instanceLineVisible}
-                onChange={(event) =>
-                  void saveLine({ instance_line_visible: event.target.checked })
-                }
-              />
-            </label>
-          </li>
-          <li>
-            <label className="crew-settings-row">
-              <span className="crew-settings-label">{t("Line color")}</span>
-              <input
-                type="color"
-                ref={lineColorInput}
-                disabled={savingLine || !prefs.loaded}
-                defaultValue={prefs.instanceLineColor}
-              />
-            </label>
+            <SettingsRow
+              label={t("Language")}
+              value={<span lang={language}>{languageName}</span>}
+              onClick={() => setPicker({ kind: "language" })}
+            />
           </li>
         </ul>
-        <p className="crew-settings-hint">{t("Applies to all devices on this instance.")}</p>
       </section>
 
-      <section aria-labelledby="crew-settings-tap">
-        <h2 id="crew-settings-tap" ref={tapHeading} tabIndex={-1}>{t("Tapping an agent")}</h2>
-        <p className="crew-settings-hint">
-          {t(
-            "What happens when you tap an agent on Home. A single agent can use a different action.",
-          )}
-        </p>
-        <ul className="crew-settings-group">
+      {/* Appearance */}
+      <section
+        className="pc-card p-5 sm:p-6 space-y-4"
+        aria-labelledby="crew-settings-appearance"
+      >
+        <div>
+          <h2 id="crew-settings-appearance" className="text-base font-semibold m-0">
+            {t("Appearance")}
+          </h2>
+          <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0">
+            {t("Applies to all devices on this instance.")}
+          </p>
+        </div>
+
+        <div className="divide-y divide-[var(--pc-border)] border-t border-[var(--pc-border)]">
+          <div className="py-3 flex items-center justify-between gap-4">
+            <span className="text-sm font-medium">Theme</span>
+            <SegmentedControl
+              value={scheme}
+              onValueChange={(v) => {
+                if (v === "light" || v === "dark") setScheme(v);
+              }}
+              className="pc-seg"
+            >
+              <SegmentedControlItem value="light" className="pc-seg-item">
+                <Sun size={13} />
+                Light
+              </SegmentedControlItem>
+              <SegmentedControlItem value="dark" className="pc-seg-item">
+                <Moon size={13} />
+                Dark
+              </SegmentedControlItem>
+            </SegmentedControl>
+          </div>
+
+          <div className="py-3 flex items-center justify-between gap-4">
+            <span className="text-sm font-medium">{t("Show instance line")}</span>
+            <Switch
+              checked={prefs.instanceLineVisible}
+              disabled={savingLine || !prefs.loaded}
+              aria-label={t("Show instance line")}
+              onCheckedChange={(checked) =>
+                void saveLine({ instance_line_visible: checked })
+              }
+            />
+          </div>
+
+          <label className="py-3 flex items-center justify-between gap-4 cursor-pointer">
+            <span className="text-sm font-medium">{t("Line color")}</span>
+            <input
+              type="color"
+              ref={lineColorInput}
+              disabled={savingLine || !prefs.loaded}
+              defaultValue={prefs.instanceLineColor}
+              className="w-9 h-7 rounded-md border border-[var(--pc-border-strong)] bg-transparent cursor-pointer"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* Tapping an agent */}
+      <section
+        className="pc-card overflow-hidden"
+        aria-labelledby="crew-settings-tap"
+      >
+        <div className="p-5 sm:p-6 pb-4">
+          <h2
+            id="crew-settings-tap"
+            ref={tapHeading}
+            tabIndex={-1}
+            className="text-base font-semibold m-0"
+          >
+            {t("Tapping an agent")}
+          </h2>
+          <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0">
+            {t(
+              "What happens when you tap an agent on Home. A single agent can use a different action.",
+            )}
+          </p>
+        </div>
+        <ul className="divide-y divide-[var(--pc-border)] border-t border-[var(--pc-border)] m-0 p-0 list-none">
           <li>
-            <Row
+            <SettingsRow
               label={t("All agents")}
               value={tapActionLabel(allAgentsAction(tap))}
               onClick={() => setPicker({ kind: "all" })}
@@ -238,10 +296,13 @@ export default function Settings({
           </li>
         </ul>
         {listed.length > 0 && (
-          <ul className="crew-settings-group" aria-label={t("Agents")}>
+          <ul
+            className="divide-y divide-[var(--pc-border)] border-t border-[var(--pc-border)] m-0 p-0 list-none"
+            aria-label={t("Agents")}
+          >
             {listed.map((agent) => (
               <li key={agent.id}>
-                <Row
+                <SettingsRow
                   label={val(agent, "name")}
                   value={tapActionLabel(resolveAgentTap(tap, agent))}
                   onClick={() => setPicker({ kind: "agent", agent })}
@@ -252,129 +313,144 @@ export default function Settings({
         )}
       </section>
 
-      <section aria-labelledby="crew-settings-help">
-        <h2 id="crew-settings-help">{t("Help")}</h2>
-        <ul className="crew-settings-group">
-          <li>
-            <button
-              type="button"
-              className="crew-settings-row"
-              onClick={() => {
-                setError("");
-                showAllHelp().then(
-                  () => setToast((n) => n + 1),
-                  () =>
-                    setError(
-                      t(
-                        "Couldn't save the setting. Check your connection and try again.",
-                      ),
-                    ),
-                );
-              }}
-            >
-              <span className="crew-settings-label">
-                {t("Show all help again")}
-              </span>
-            </button>
-          </li>
-        </ul>
+      {/* Help */}
+      <section
+        className="pc-card p-5 sm:p-6 flex items-center justify-between gap-3 flex-wrap"
+        aria-labelledby="crew-settings-help"
+      >
+        <div>
+          <h2 id="crew-settings-help" className="text-base font-semibold m-0">
+            {t("Help")}
+          </h2>
+          <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0">
+            Reset dismissed hints and onboarding guides.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            setError("");
+            showAllHelp().then(
+              () => setToastCount((n) => n + 1),
+              () =>
+                setError(
+                  t(
+                    "Couldn't save the setting. Check your connection and try again.",
+                  ),
+                ),
+            );
+          }}
+        >
+          {t("Show all help again")}
+        </Button>
       </section>
 
-      <section aria-labelledby="crew-settings-account">
-        <h2 id="crew-settings-account">{t("Account")}</h2>
-        <ul className="crew-settings-group">
-          <li>
-            <div className="crew-settings-row crew-settings-static">
-              <span className="crew-settings-label">{user}</span>
-            </div>
-          </li>
-          <li>
-            <button
-              type="button"
-              className="crew-settings-row crew-settings-signout"
-              onClick={onSignOut}
-            >
-              <span className="crew-settings-label">{t("Sign out")}</span>
-            </button>
-          </li>
-        </ul>
-      </section>
-
+      {/* Custom domain & Workspace copies (Drop hosted) */}
       {serverVersion?.workspaceCopies && <CustomDomainSettings />}
-
       {serverVersion?.workspaceCopies && <WorkspaceCopies />}
 
-      <section aria-labelledby="crew-settings-backup">
-        <h2 id="crew-settings-backup">{t("Backup")}</h2>
-        <ul className="crew-settings-group">
-          <li>
-            <button
-              type="button"
-              className="crew-settings-row"
-              disabled={backupBusy}
-              onClick={() => {
-                setError("");
-                setBackupMessage("");
-                setBackupBusy(true);
-                crewApi
-                  .downloadPortableBackup()
-                  .then((name) => {
-                    setBackupMessage(
-                      t("Downloaded {name}", { name }),
-                    );
-                  })
-                  .catch((err) => {
-                    setError(
-                      err instanceof Error && err.message
-                        ? err.message
-                        : t("Could not download backup."),
-                    );
-                  })
-                  .finally(() => setBackupBusy(false));
-              }}
-            >
-              <span className="crew-settings-label">
-                {backupBusy
-                  ? t("Preparing backup…")
-                  : t("Download portable backup (.zip)")}
-              </span>
-            </button>
-          </li>
-        </ul>
-        {backupMessage && <p role="status">{backupMessage}</p>}
+      {/* Portable backup */}
+      <section
+        className="pc-card p-5 sm:p-6 space-y-3"
+        aria-labelledby="crew-settings-backup"
+      >
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 id="crew-settings-backup" className="text-base font-semibold m-0">
+              {t("Backup")}
+            </h2>
+            <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0">
+              Export a portable ZIP archive of your database and attachments.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={backupBusy}
+            onClick={() => {
+              setError("");
+              setBackupMessage("");
+              setBackupBusy(true);
+              crewApi
+                .downloadPortableBackup()
+                .then((name) => {
+                  setBackupMessage(t("Downloaded {name}", { name }));
+                })
+                .catch((err) => {
+                  setError(
+                    err instanceof Error && err.message
+                      ? err.message
+                      : t("Could not download backup."),
+                  );
+                })
+                .finally(() => setBackupBusy(false));
+            }}
+          >
+            <Download size={14} />
+            {backupBusy
+              ? t("Preparing backup…")
+              : t("Download portable backup (.zip)")}
+          </Button>
+        </div>
+        {backupMessage && (
+          <p role="status" className="text-xs text-[var(--pc-accent)] m-0">
+            {backupMessage}
+          </p>
+        )}
       </section>
-      <section aria-labelledby="crew-settings-about">
-        <h2 id="crew-settings-about">{t("About")}</h2>
-        <ul className="crew-settings-group">
-          <li>
-            <div className="crew-settings-row crew-settings-static">
-              <span className="crew-settings-label">{t("Server")}</span>
-              <span className="crew-settings-value">
-                {serverVersion === undefined
-                  ? t("Checking…")
-                  : serverVersion === null
-                    ? t("Unavailable")
-                    : serverVersion.version}
+
+      {/* Account */}
+      <section
+        className="pc-card p-5 sm:p-6 flex items-center justify-between gap-3 flex-wrap"
+        aria-labelledby="crew-settings-account"
+      >
+        <div>
+          <h2 id="crew-settings-account" className="text-base font-semibold m-0">
+            {t("Account")}
+          </h2>
+          <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0">
+            {user}
+          </p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={onSignOut}>
+          <LogOut size={14} />
+          {t("Sign out")}
+        </Button>
+      </section>
+
+      {/* About */}
+      <section
+        className="pc-card p-5 sm:p-6 space-y-2"
+        aria-labelledby="crew-settings-about"
+      >
+        <h2 id="crew-settings-about" className="text-base font-semibold m-0">
+          {t("About")}
+        </h2>
+        <div className="divide-y divide-[var(--pc-border)] text-sm">
+          <div className="py-2 flex items-center justify-between gap-4">
+            <span className="text-[var(--pc-text-muted)]">{t("Server")}</span>
+            <span className="font-mono text-xs">
+              {serverVersion === undefined
+                ? t("Checking…")
+                : serverVersion === null
+                  ? t("Unavailable")
+                  : serverVersion.version}
+            </span>
+          </div>
+          {serverVersion?.commit && (
+            <div className="py-2 flex items-center justify-between gap-4">
+              <span className="text-[var(--pc-text-muted)]">{t("Build")}</span>
+              <span className="font-mono text-xs" title={serverVersion.commit}>
+                {serverVersion.commit.slice(0, 12)}
               </span>
             </div>
-          </li>
-          {serverVersion?.commit && (
-            <li>
-              <div className="crew-settings-row crew-settings-static">
-                <span className="crew-settings-label">{t("Build")}</span>
-                <span
-                  className="crew-settings-value"
-                  title={serverVersion.commit}
-                >
-                  {serverVersion.commit.slice(0, 12)}
-                </span>
-              </div>
-            </li>
           )}
-        </ul>
+        </div>
       </section>
-      {toast > 0 && (
-        <SettingsToast key={toast} dismiss={() => setToast(0)}>
+
+      {toastCount > 0 && (
+        <SettingsToast key={toastCount} dismiss={() => setToastCount(0)}>
           {t("All help will show again")}
         </SettingsToast>
       )}
@@ -382,7 +458,6 @@ export default function Settings({
   );
 }
 
-/** A short confirmation over the page, gone after a few seconds. */
 function SettingsToast({
   children,
   dismiss,
@@ -403,8 +478,7 @@ function SettingsToast({
   );
 }
 
-/** A row that opens a list: label, the current value and a chevron. */
-function Row({
+function SettingsRow({
   label,
   value,
   onClick,
@@ -416,20 +490,19 @@ function Row({
   return (
     <button
       type="button"
-      className="crew-settings-row"
       aria-haspopup="true"
       onClick={onClick}
+      className="crew-settings-row w-full flex items-center justify-between gap-3 px-5 sm:px-6 py-3.5 text-left text-sm bg-transparent border-0 cursor-pointer hover:bg-[var(--pc-surface-subtle)]/60 transition-colors"
     >
-      <span className="crew-settings-label">{label}</span>
-      <span className="crew-settings-value">{value}</span>
-      <span className="crew-settings-chevron" aria-hidden="true">
-        {icons.chevronRight}
+      <span className="font-medium text-[var(--pc-text)]">{label}</span>
+      <span className="inline-flex items-center gap-1.5 text-[var(--pc-text-muted)]">
+        <span>{value}</span>
+        <ChevronRight size={15} />
       </span>
     </button>
   );
 }
 
-/** A choice list's own page: a back button and its title. */
 function PickerPage({
   title,
   onBack,
@@ -440,25 +513,24 @@ function PickerPage({
   children: ReactNode;
 }) {
   return (
-    <div className="crew-settings crew-settings-picker">
-      <header className="crew-settings-picker-head">
-        <button
-          type="button"
-          className="crew-settings-back"
+    <div className="space-y-4">
+      <header className="flex items-center gap-2">
+        <Button
+          variant="ghost"
+          size="icon"
           aria-label={t("Back to Settings")}
           title={t("Back to Settings")}
           onClick={onBack}
         >
-          {icons.chevronLeft}
-        </button>
-        <h2>{title}</h2>
+          <ChevronLeft size={16} />
+        </Button>
+        <h2 className="text-lg font-semibold tracking-tight m-0">{title}</h2>
       </header>
       {children}
     </div>
   );
 }
 
-/** The options as radio rows, with a check on the current one. */
 function Choices({
   label,
   options,
@@ -471,32 +543,31 @@ function Choices({
   onChoose: (value: string) => void;
 }) {
   return (
-    <ul className="crew-settings-group" role="radiogroup" aria-label={label}>
+    <ul
+      className="pc-card divide-y divide-[var(--pc-border)] m-0 p-0 list-none overflow-hidden"
+      role="radiogroup"
+      aria-label={label}
+    >
       {options.map((option) => (
         <li key={option.value} role="presentation">
           <button
             type="button"
             role="radio"
             aria-checked={option.value === current}
-            className="crew-settings-row"
             onClick={() => onChoose(option.value)}
+            className="crew-settings-row w-full flex items-center justify-between gap-3 px-5 sm:px-6 py-3.5 text-left text-sm bg-transparent border-0 cursor-pointer hover:bg-[var(--pc-surface-subtle)]/60 transition-colors"
           >
-            <span className="crew-settings-label">{option.label}</span>
+            <span
+              className={
+                option.value === current
+                  ? "font-semibold text-[var(--pc-accent)]"
+                  : "font-medium text-[var(--pc-text)]"
+              }
+            >
+              {option.label}
+            </span>
             {option.value === current && (
-              <span className="crew-settings-check" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  width="20"
-                  height="20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="m5 12.5 4.5 4.5L19 7.5" />
-                </svg>
-              </span>
+              <Check size={16} className="text-[var(--pc-accent)] shrink-0" />
             )}
           </button>
         </li>

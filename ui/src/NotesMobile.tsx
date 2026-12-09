@@ -1,3 +1,4 @@
+import { Check, Search } from "lucide-react";
 import { ExcerptContent } from "./ExcerptContent";
 import { markdownExcerpt } from "./markdownText";
 import { val, type Row } from "./crewApi";
@@ -6,10 +7,6 @@ import { noteSorts, type NoteSort } from "./itemLink";
 import { Sheet } from "./MobileChrome";
 import { RelativeTime } from "./relativeTime";
 
-/**
- * The phone's names for the note sorts; Title A–Z reads as Name. English,
- * translated where they render (catalog: pages.ts).
- */
 export const phoneNoteSortLabels: Record<NoteSort, string> = {
   updated: "Last updated",
   created: "Newest first",
@@ -17,7 +14,6 @@ export const phoneNoteSortLabels: Record<NoteSort, string> = {
   bucket: "Bucket",
 };
 
-/** The phone Notes list: title, bucket and relative date, one-line snippet. */
 export function NoteRows({
   notes,
   bucketName,
@@ -28,36 +24,39 @@ export function NoteRows({
   onOpen: (note: Row) => void;
 }) {
   return (
-    <div className="crew-note-rows">
+    <div className="space-y-2.5">
       {notes.map((note) => (
         <button
           type="button"
-          className="crew-note-row"
           key={note.id}
           onClick={() => onOpen(note)}
+          className="crew-note-row pc-card w-full p-4 text-left space-y-1 cursor-pointer hover:border-[var(--pc-border-strong)] transition-colors block"
         >
-          <h3>{val(note, "title")}</h3>
-          <span className="crew-note-row-meta">
-            <span>{bucketName(val(note, "bucket"))}</span>
-            <span aria-hidden="true"> · </span>
+          <h3 className="text-sm font-semibold text-[var(--pc-text)] line-clamp-2 m-0">
+            {val(note, "title")}
+          </h3>
+          <div className="text-xs text-[var(--pc-text-muted)] flex items-center gap-1.5">
+            <span className="font-medium text-[var(--pc-accent)]">
+              {bucketName(val(note, "bucket"))}
+            </span>
+            <span aria-hidden="true">·</span>
             <RelativeTime
               value={val(note, "updated")}
               fallback={t("Just now")}
             />
-          </span>
-          <span className="crew-note-row-snippet">
+          </div>
+          <p className="text-xs text-[var(--pc-text-muted)] truncate m-0">
             <ExcerptContent
               excerpt={markdownExcerpt(val(note, "body"), 180)}
               resolveTitles
             />
-          </span>
+          </p>
         </button>
       ))}
     </div>
   );
 }
 
-/** The Notes filter and sort sheet: search, sort, bucket, agent. */
 export function NotesFilterSheet({
   onClose,
   search,
@@ -93,42 +92,55 @@ export function NotesFilterSheet({
       className="crew-filter-sheet"
       onClose={onClose}
     >
-      <label className="crew-search crew-sheet-search">
-        <span aria-hidden="true">⌕</span>
+      <div className="relative">
+        <Search
+          size={14}
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--pc-text-muted)]"
+        />
         <input
           type="search"
           aria-label={t("Search notes")}
           placeholder={t("Search notes")}
           value={search}
           onChange={(e) => onSearch(e.target.value)}
+          className="pc-input pl-8"
         />
-      </label>
+      </div>
+
       <fieldset className="crew-sheet-section">
         <legend>{t("Sort")}</legend>
-        <div className="crew-sheet-radios">
+        <div className="divide-y divide-[var(--pc-border)] rounded-xl border border-[var(--pc-border)] overflow-hidden">
           {noteSorts.map((key) => (
-            <label key={key}>
+            <label
+              key={key}
+              className="flex items-center justify-between px-3.5 py-2.5 text-sm cursor-pointer bg-[var(--pc-surface)] hover:bg-[var(--pc-surface-subtle)]"
+            >
               <input
                 type="radio"
                 name="crew-note-sort"
                 value={key}
                 checked={sort === key}
                 onChange={() => onSort(key)}
+                className="sr-only"
               />
-              <span>{t(phoneNoteSortLabels[key])}</span>
-              <span className="crew-sheet-check" aria-hidden="true">
-                {sort === key ? "✓" : ""}
+              <span className={sort === key ? "font-medium text-[var(--pc-accent)]" : ""}>
+                {t(phoneNoteSortLabels[key])}
               </span>
+              {sort === key && (
+                <Check size={15} className="text-[var(--pc-accent)]" />
+              )}
             </label>
           ))}
         </div>
       </fieldset>
-      <div className="crew-sheet-section crew-sheet-field">
+
+      <div className="crew-sheet-section">
         <h3>{t("Bucket")}</h3>
         <select
           aria-label={t("Filter by bucket")}
           value={selected}
           onChange={(e) => onSelect(e.target.value)}
+          className="pc-select"
         >
           <option value="">
             {t("All buckets")} · {total}
@@ -140,12 +152,14 @@ export function NotesFilterSheet({
           ))}
         </select>
       </div>
-      <div className="crew-sheet-section crew-sheet-field">
+
+      <div className="crew-sheet-section">
         <h3>{t("Agent")}</h3>
         <select
           aria-label={t("Filter by responsible agent")}
           value={agent}
           onChange={(e) => onAgent(e.target.value)}
+          className="pc-select"
         >
           <option value="">{t("All agents")}</option>
           {agents.map((x) => (

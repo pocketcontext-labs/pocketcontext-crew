@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Check, Copy, ExternalLink, Globe } from "lucide-react";
 import { pb } from "./api";
 
 interface CustomDomainStatus {
@@ -6,17 +7,10 @@ interface CustomDomainStatus {
   manage_url?: string;
 }
 
-function ExternalArrow() {
-  return (
-    <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ display: "inline-block", verticalAlign: "-0.15em", marginLeft: "4px" }}>
-      <path d="M5 11 11 5M6 5h5v5" />
-    </svg>
-  );
-}
-
 export default function CustomDomainSettings() {
   const [status, setStatus] = useState<CustomDomainStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -47,47 +41,117 @@ export default function CustomDomainSettings() {
     };
   }, [refresh]);
 
+  const host = status?.hostname || "";
+  const manageUrl = status?.manage_url || "";
+
+  const copyHost = async () => {
+    if (!host) return;
+    try {
+      await navigator.clipboard.writeText(`https://${host}`);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // clipboard unavailable
+    }
+  };
+
   if (loading) {
     return (
-      <section aria-labelledby="crew-settings-custom-domain">
-        <h2 id="crew-settings-custom-domain">Custom domain</h2>
-        <p className="muted">Loading custom domain status…</p>
+      <section
+        className="pc-card p-4 sm:p-6 space-y-2"
+        aria-labelledby="crew-settings-custom-domain"
+      >
+        <div className="flex items-center gap-2">
+          <Globe size={16} className="text-[var(--pc-accent)] shrink-0" />
+          <h2 id="crew-settings-custom-domain" className="text-base font-semibold m-0">
+            Custom domain
+          </h2>
+        </div>
+        <p className="text-sm text-[var(--pc-text-muted)] m-0">
+          Loading custom domain status…
+        </p>
       </section>
     );
   }
 
-  const host = status?.hostname || "";
-  const manageUrl = status?.manage_url || "";
-
   return (
-    <section aria-labelledby="crew-settings-custom-domain" style={{ display: "grid", gap: "0.75rem" }}>
-      <h2 id="crew-settings-custom-domain">Custom domain</h2>
-      {host ? (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
-          <div>
-            <a href={`https://${host}`} target="_blank" rel="noopener noreferrer">
-              <code>https://{host}</code>
-            </a>
-            <p className="muted" style={{ margin: "0.25rem 0 0" }}>
-              Configured and billed in your PocketContext Drop workspace settings.
-            </p>
+    <section
+      className="pc-card p-4 sm:p-6 space-y-4"
+      aria-labelledby="crew-settings-custom-domain"
+    >
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <Globe size={16} className="text-[var(--pc-accent)] shrink-0" />
+            <h2 id="crew-settings-custom-domain" className="text-base font-semibold m-0">
+              Custom domain
+            </h2>
+            {host ? (
+              <span className="pc-chip pc-chip--published">Live</span>
+            ) : (
+              <span className="pc-chip pc-chip--draft">Not connected</span>
+            )}
           </div>
-          {manageUrl && (
-            <a href={manageUrl} target="_blank" rel="noopener noreferrer" className="btn">
-              Manage in Drop
-              <ExternalArrow />
+          <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] mt-1 mb-0">
+            DNS verification, HTTPS certificates, and billing are managed in PocketContext Drop.
+          </p>
+        </div>
+        {host && manageUrl && (
+          <a
+            href={manageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pc-btn pc-btn--secondary pc-btn--sm"
+          >
+            Manage in Drop
+            <ExternalLink size={13} />
+          </a>
+        )}
+      </div>
+
+      {host ? (
+        <div className="rounded-lg border border-[var(--pc-border)] bg-[var(--pc-surface-subtle)] px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap">
+          <div className="min-w-0">
+            <a
+              href={`https://${host}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-sm font-semibold text-[var(--pc-text)] hover:underline break-all"
+            >
+              https://{host}
             </a>
-          )}
+            <div className="text-xs text-[var(--pc-text-muted)] mt-0.5">
+              Configured and billed in your PocketContext Drop workspace settings.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void copyHost()}
+            className="pc-btn pc-btn--secondary pc-btn--sm"
+          >
+            {copied ? <Check size={13} /> : <Copy size={13} />}
+            {copied ? "Copied" : "Copy"}
+          </button>
         </div>
       ) : (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
-          <p className="muted" style={{ margin: 0 }}>
-            No custom domain connected. DNS verification, HTTPS certificates, and billing are managed in PocketContext Drop.
-          </p>
+        <div className="rounded-lg border border-dashed border-[var(--pc-border-strong)] px-4 py-3.5 flex items-center justify-between gap-4 flex-wrap">
+          <div className="min-w-0 space-y-0.5">
+            <div className="text-xs font-medium text-[var(--pc-text)]">
+              No custom domain connected
+            </div>
+            <div className="text-xs text-[var(--pc-text-muted)]">
+              Connect your own domain in Drop. This page updates automatically when you return.
+            </div>
+          </div>
           {manageUrl && (
-            <a href={manageUrl} target="_blank" rel="noopener noreferrer" className="btn">
+            <a
+              href={manageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pc-btn pc-btn--primary pc-btn--sm"
+            >
               Connect custom domain in Drop
-              <ExternalArrow />
+              <ExternalLink size={13} />
             </a>
           )}
         </div>

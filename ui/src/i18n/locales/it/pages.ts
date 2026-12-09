@@ -2,6 +2,15 @@
 // sign-in, reviews, dialogs headers, claims and relative dates (Crew 0.36.0).
 // Includes the English values of label tables that render through t().
 const it: Record<string, string> = {
+  "New": "Nuovo",
+  "Pages": "Pagine",
+  "Words Crew uses": "Termini usati da Crew",
+  "{n} open task": "{n} attività aperta",
+  "{n} open tasks": "{n} attività aperte",
+  "{n} bucket": "{n} sezione",
+  "{n} buckets": "{n} sezioni",
+  "Access your PocketContext Crew workspace.": "Accedi al tuo spazio di lavoro PocketContext Crew.",
+  "Clear search": "Cancella ricerca",
   "Not backed up: data lives only on this app’s disk.": "Nessun backup: i dati sono conservati solo sul disco di questa app.",
   "Approval requested.": "Approvazione richiesta.",
   "Task saved. Approval request failed.": "Attività salvata. Richiesta di approvazione non riuscita.",

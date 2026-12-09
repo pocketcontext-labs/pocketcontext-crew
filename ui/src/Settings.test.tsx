@@ -151,27 +151,20 @@ it("saves the instance line and loads its color in a fresh reader", async () => 
 });
 
 describe("Settings", () => {
-  it("is a row in More that keeps More selected, without Sign out in the sheet", async () => {
+  it("is reachable from the mobile navigation drawer", async () => {
     history.replaceState(null, "", "/#/tasks");
     render(<Root />);
     await screen.findByRole("navigation", { name: "Workspace" });
-    fireEvent.click(tabs().getByRole("button", { name: "More" }));
-    const more = within(screen.getByRole("dialog", { name: "More" }));
-    expect(more.getAllByRole("link").map((a) => a.textContent)).toEqual([
-      "Agents",
-      "Connect an agent",
-      "Shared",
-      "Archive",
-      "Settings",
-      "Guide",
-    ]);
-    expect(more.queryByRole("button", { name: "Sign out" })).toBeNull();
-    fireEvent.click(more.getByRole("link", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const settingsLinks = screen.getAllByRole("link", { name: "Settings" });
+    const settingsLink = settingsLinks[settingsLinks.length - 1];
+    fireEvent.click(settingsLink);
     history.replaceState(null, "", "/#/settings");
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     await screen.findByRole("heading", { name: "Tapping an agent" });
-    expect(tabs().getByRole("button", { name: "More" })).toHaveClass(
-      "is-current",
+    expect(screen.getAllByRole("link", { name: "Settings" })[0]).toHaveAttribute(
+      "aria-current",
+      "page",
     );
     // Not in the page ⋯ menu.
     fireEvent.click(screen.getByRole("button", { name: "Page options" }));

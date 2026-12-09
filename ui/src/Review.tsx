@@ -7,6 +7,7 @@ import {
   useState,
   type ComponentType,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -464,10 +465,12 @@ export function ReviewChoices({
                   {check(option, pick)}
                   {single ? (
                     <span className="crew-option-channel">
-                      {blockName(single) && `${blockName(single)} · `}
+                      {blockName(single) &&
+                        blockName(single) !== option.label &&
+                        `${blockName(single)} · `}
                       <BlockCount {...blockMetrics(single, option.copy)} />
                     </span>
-                  ) : !option.paste.length && (
+                  ) : !option.paste.length && characterCount(option.copy) > 0 && (
                     <span className="crew-option-channel">
                       {t("{n} characters", { n: characterCount(option.copy).toLocaleString(locale()) })}
                     </span>
@@ -486,21 +489,26 @@ export function ReviewChoices({
                     />
                   )}
                 </div>
-                <div className="crew-pick-body">
-                  <BlockOptionContext.Provider
-                    value={blockOption(option, pick)}
-                  >
-                    <Prose>{single?.content ?? option.body}</Prose>
-                    {single &&
-                      shownFor(pick, single.target) &&
-                      field(
-                        option,
-                        pick,
-                        single.target,
-                        `${option.label} · ${blockName(single)}`,
+                {((single?.content ?? option.body).trim() ||
+                  (single && shownFor(pick, single.target))) && (
+                  <div className="crew-pick-body">
+                    <BlockOptionContext.Provider
+                      value={blockOption(option, pick)}
+                    >
+                      {(single?.content ?? option.body).trim() && (
+                        <Prose>{single?.content ?? option.body}</Prose>
                       )}
-                  </BlockOptionContext.Provider>
-                </div>
+                      {single &&
+                        shownFor(pick, single.target) &&
+                        field(
+                          option,
+                          pick,
+                          single.target,
+                          `${option.label} · ${blockName(single)}`,
+                        )}
+                    </BlockOptionContext.Provider>
+                  </div>
+                )}
                 {shown(pick) && field(option, pick)}
               </section>
             );
@@ -618,8 +626,8 @@ export function ReviewDecision({
    */
   archiveTask?: (review: Row, task: Row) => void;
 }) {
-  // Uncontrolled: typing a note re-renders nothing, so the draft and its
-  // images stay put.
+  // Uncontrolled: typing a note never re-renders the dialog, so the draft and
+  // its images stay put. The decision bar tracks non-empty note text locally.
   const note = useRef<HTMLTextAreaElement>(null);
   const [picks, setPicks] = useState<OptionPicks>({});
   const [copied, setCopied] = useState<"" | "copied" | "failed">("");
@@ -627,6 +635,11 @@ export function ReviewDecision({
   const { options } = presentation;
   const pending = val(row, "status") === "pending";
   const selected = options.filter((o) => picks[o.key]?.selected).length;
+  const hasOptionFeedback = options.some(
+    (o) =>
+      Boolean(picks[o.key]?.note?.trim()) ||
+      pickFeedback(picks[o.key]).length > 0,
+  );
   const pickOne = row.selection === "one";
   const chosen = options.find((o) =>
     pending
@@ -834,44 +847,82 @@ export function ReviewDecision({
         {!pending && error && <p className="crew-alert" role="alert">{error}</p>}
       </div>
       {pending && (
-        <div className="crew-save-bar crew-review-bar">
-          {error && (
-            <p className="crew-alert" role="alert">
-              {error}
-            </p>
-          )}
-          <textarea
-            ref={note}
-            className="crew-review-note"
-            aria-label={t("Decision note")}
-            rows={1}
-            defaultValue=""
-            maxLength={20000}
-            placeholder={t("Add a note…")}
-          />
-          <div className="crew-actions">
-            <button
-              className="crew-primary"
-              disabled={busy || (options.length > 0 && selected === 0)}
-              onClick={() => submit("approved")}
-            >
-              {options.length
-                ? pickOne
-                  ? chosen
-                    ? t("Approve {label}", { label: chosen.label })
-                    : t("Approve")
-                  : t("Approve {n} selected", { n: selected })
-                : t("Approve draft")}
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => submit("changes_requested")}
-            >
-              {t("Request changes")}
-            </button>
-          </div>
-        </div>
+        <ReviewDecisionBar
+          noteRef={note}
+          error={error}
+          busy={busy}
+          approveDisabled={busy || (options.length > 0 && selected === 0)}
+          approveLabel={
+            options.length
+              ? pickOne
+                ? chosen
+                  ? t("Approve {label}", { label: chosen.label })
+                  : t("Approve")
+                : t("Approve {n} selected", { n: selected })
+              : t("Approve draft")
+          }
+          hasOptionFeedback={hasOptionFeedback}
+          onSubmit={submit}
+        />
       )}
     </>
+  );
+}
+
+function ReviewDecisionBar({
+  noteRef,
+  error,
+  busy,
+  approveDisabled,
+  approveLabel,
+  hasOptionFeedback,
+  onSubmit,
+}: {
+  noteRef: RefObject<HTMLTextAreaElement | null>;
+  error: string;
+  busy: boolean;
+  approveDisabled: boolean;
+  approveLabel: string;
+  hasOptionFeedback: boolean;
+  onSubmit: (decision: string) => void;
+}) {
+  const [hasNote, setHasNote] = useState(false);
+  const hasFeedback = hasNote || hasOptionFeedback;
+  return (
+    <div className="crew-save-bar crew-review-bar">
+      {error && (
+        <p className="crew-alert" role="alert">
+          {error}
+        </p>
+      )}
+      <textarea
+        ref={noteRef}
+        className="crew-review-note"
+        aria-label={t("Decision note")}
+        rows={1}
+        defaultValue=""
+        maxLength={20000}
+        placeholder={t("Add a note…")}
+        onChange={(e) => {
+          const next = e.target.value.trim().length > 0;
+          if (next !== hasNote) setHasNote(next);
+        }}
+      />
+      <div className="crew-actions">
+        <button
+          className="crew-primary"
+          disabled={approveDisabled}
+          onClick={() => onSubmit("approved")}
+        >
+          {approveLabel}
+        </button>
+        <button
+          disabled={busy || !hasFeedback}
+          onClick={() => onSubmit("changes_requested")}
+        >
+          {t("Request changes")}
+        </button>
+      </div>
+    </div>
   );
 }

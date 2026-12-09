@@ -207,29 +207,19 @@ describe("phone chrome", () => {
     expect(location.hash).toBe(hash);
   });
 
-  it("has a one-row top bar and bottom tabs instead of the sidebar", async () => {
+  it("has a one-row top bar and drawer navigation on phone", async () => {
     render(<CrewWorkspace />);
     await screen.findByText("Write the launch post");
     expect(
       screen.getByRole("heading", { level: 1, name: "Tasks" }),
     ).toBeTruthy();
-    for (const name of ["Search", "Filters", "New task", "Page options"])
+    for (const name of ["Open menu", "Search", "Filters", "New task", "Page options"])
       expect(screen.getByRole("button", { name })).toBeTruthy();
-    expect(
-      tabs()
-        .getAllByRole("link")
-        .map((x) => x.textContent),
-    ).toEqual(["Home", "Tasks", "Notes", "Approvals"]);
-    // Pending drafts show as a dot; the count is in the tab's name.
-    const approvals = tabs().getByRole("link", { name: "Approvals, 1 pending" });
-    expect(approvals.querySelector(".crew-tab-dot")).toBeTruthy();
     expect(tabs().getByRole("link", { name: "Tasks" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    expect(tabs().getByRole("button", { name: "More" })).toBeTruthy();
-    // No sidebar, intro text or page help on the page itself.
-    expect(screen.queryByText("POCKETCONTEXT / CREW")).toBeNull();
+    // No intro text or page help on the page itself.
     expect(screen.queryByText(/Follow each task from request/)).toBeNull();
     expect(
       screen.queryByRole("button", { name: "What is the Tasks page?" }),
@@ -253,28 +243,24 @@ describe("phone chrome", () => {
     expect(vi.mocked(crewApi.read).mock.calls.length).toBeGreaterThan(reads);
   });
 
-  it("reaches Shared, Agents and Archive from More", async () => {
+  it("reaches Shared, Agents and Archive from the navigation drawer", async () => {
     render(<CrewWorkspace />);
     await screen.findByText("Write the launch post");
-    fireEvent.click(tabs().getByRole("button", { name: "More" }));
-    const more = sheet("More");
-    expect(more.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Agents",
-      "Connect an agent",
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const navs = screen.getAllByRole("navigation", { name: "Workspace" });
+    const drawerNav = within(navs[navs.length - 1]);
+    expect(drawerNav.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Home",
+      "Tasks",
+      "Notes",
+      "Approvals1",
       "Shared",
+      "Agents",
       "Archive",
-      "Settings",
-      "Guide",
     ]);
-    // Since 0.36.0 Sign out is in Settings.
-    expect(more.queryByRole("button", { name: "Sign out" })).toBeNull();
-    fireEvent.click(more.getByRole("link", { name: "Agents" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(drawerNav.getByRole("link", { name: "Agents" }));
     location.hash = "#/agents";
     await screen.findByRole("heading", { level: 1, name: "Agents" });
-    expect(tabs().getByRole("button", { name: "More" })).toHaveClass(
-      "is-current",
-    );
     expect(screen.getByRole("button", { name: "New agent" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Filters" })).toBeNull();
   });
@@ -443,32 +429,24 @@ function switcherShape() {
   const root = document.querySelector(".crew-column-switcher");
   const walk = (el: Element): unknown => [
     el.tagName,
-    [...el.classList].filter((c) => c !== "crew-bucket-switcher").join(" "),
     [...el.children].map(walk),
   ];
   return root && walk(root);
 }
 const SWITCHER_SHAPE = [
   "DIV",
-  "crew-column-switcher",
   [
-    ["BUTTON", "crew-switch-step", [["svg", "crew-micon-svg", expect.anything()]]],
+    ["BUTTON", [["svg", expect.anything()]]],
     [
       "BUTTON",
-      "crew-switch-name",
       [
-        [
-          "SPAN",
-          "crew-switch-title",
-          [
-            ["STRONG", "", []],
-            ["SPAN", "crew-switch-count", []],
-            ["SPAN", "crew-switch-of", []],
-          ],
-        ],
+        ["STRONG", []],
+        ["SPAN", []],
+        ["SPAN", []],
+        ["svg", expect.anything()],
       ],
     ],
-    ["BUTTON", "crew-switch-step", [["svg", "crew-micon-svg", expect.anything()]]],
+    ["BUTTON", [["svg", expect.anything()]]],
   ],
 ];
 

@@ -1,130 +1,137 @@
-/* Shared icon button (0.38.0): --icon-ink glyphs with 2 px strokes on a 44 px
-   circular target with a subtle fill and hairline. */
-:is(.crew-app, .crew-dialog) button.crew-icon-button {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--icon-line);
-  border-radius: 999px;
-  background: var(--icon-fill);
-  color: var(--icon-ink);
-  line-height: 0;
-}
-:is(.crew-app, .crew-dialog) button.crew-icon-button .crew-icon {
-  width: 20px;
-  height: 20px;
-  stroke-width: 2;
-}
-@media (hover: hover) {
-  :is(.crew-app, .crew-dialog) button.crew-icon-button:hover:not(:disabled, .crew-copy-control) {
-    background: var(--icon-hover);
+@layer components {
+  /* Shared icon button used in review options, copy controls, and blocks */
+  :is(.crew-app, .crew-dialog) button.crew-icon-button {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--pc-border-strong);
+    border-radius: 8px;
+    background: var(--pc-surface);
+    color: var(--pc-text-muted);
+    line-height: 0;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
   }
-}
-:is(.crew-app, .crew-dialog) button.crew-icon-button[data-note],
-:is(.crew-app, .crew-dialog) button.crew-icon-button[aria-expanded="true"] {
-  background: var(--icon-on);
-}
-/* Read-only feedback buttons keep their place and contrast. */
-:is(.crew-app, .crew-dialog) button.crew-icon-button:disabled {
-  opacity: 1;
-  cursor: default;
-}
-:is(.crew-app, .crew-dialog) button.crew-icon-button:disabled:not([data-note]) {
-  color: color-mix(in srgb, var(--icon-ink) 55%, transparent);
-}
+  :is(.crew-app, .crew-dialog) button.crew-icon-button .crew-icon {
+    width: 16px;
+    height: 16px;
+  }
+  @media (hover: hover) {
+    :is(.crew-app, .crew-dialog) button.crew-icon-button:hover:not(:disabled, .crew-copy-control) {
+      background: var(--pc-surface-subtle);
+      border-color: var(--pc-text-muted);
+      color: var(--pc-text);
+    }
+  }
+  :is(.crew-app, .crew-dialog) button.crew-icon-button[data-note],
+  :is(.crew-app, .crew-dialog) button.crew-icon-button[aria-expanded="true"] {
+    background: var(--pc-accent-soft);
+    border-color: color-mix(in srgb, var(--pc-accent) 40%, transparent);
+    color: var(--pc-accent);
+  }
+  :is(.crew-app, .crew-dialog) button.crew-icon-button:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
 
-/* Size the group against its actual reading column (including history and
-   embedded Markdown fields). A lone block uses the full column. */
-.crew-prose:has(> .crew-blocks) {
-  container: crew-prose / inline-size;
-}
-.crew-blocks {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  margin: 0.6rem 0;
-}
-@container crew-prose (min-width: 610px) {
-  .crew-blocks:has(> .crew-block:nth-child(2)) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Multi-block draft cards inside Prose */
+  .crew-prose:has(> .crew-blocks) {
+    container: crew-prose / inline-size;
   }
-}
-.crew-block {
-  min-width: 0;
-  padding: 0 12px 12px;
-  border: 1px solid var(--block-line);
-  border-radius: 12px;
-  background: var(--block-bg);
-  color: var(--icon-ink);
-}
-.crew-block-head {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 52px;
-  margin-right: -5px;
-}
-.crew-block-title {
-  flex: 1;
-  min-width: 0;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-.crew-block-name {
-  color: var(--icon-ink);
-  font-weight: 600;
-}
-.crew-block-count {
-  color: var(--count);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.crew-block-name + .crew-block-count::before {
-  content: " · ";
-}
-.crew-block-count[data-over] {
-  color: var(--danger);
-  font-weight: 600;
-}
-.crew-block-body {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.crew-block-body > :first-child,
-.crew-block-body > .crew-prose > :first-child {
-  margin-top: 0;
-}
-.crew-block-body > :last-child,
-.crew-block-body > .crew-prose > :last-child {
-  margin-bottom: 0;
-}
-.crew-block .crew-pick-note {
-  margin-top: 10px;
-}
-/* A note for the reviewer: secondary grey text, never copied or counted. */
-.crew-block-note {
-  margin: 0.6rem 0;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: var(--block-note);
-  color: var(--quiet);
-  font-size: 13px;
-}
-.crew-block-note > :last-child {
-  margin-bottom: 0;
-}
-.crew-block-note > :nth-child(2),
-.crew-block-note > :first-child {
-  margin-top: 0;
-}
-.crew-block-note-label {
-  margin: 0 0 4px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
+  .crew-blocks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin: 0.6rem 0;
+  }
+  :is(.crew-md-preview, .crew-read-box):has(> .crew-prose > :is(.crew-blocks, .crew-block-note)):not(:has(> .crew-prose > :not(.crew-blocks):not(.crew-block-note))) {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    min-height: 0;
+  }
+  :is(.crew-md-preview, .crew-read-box) > .crew-prose > :is(.crew-blocks, .crew-block-note):first-child {
+    margin-top: 0;
+  }
+  :is(.crew-md-preview, .crew-read-box) > .crew-prose > :is(.crew-blocks, .crew-block-note):last-child {
+    margin-bottom: 0;
+  }
+  @container crew-prose (min-width: 610px) {
+    .crew-blocks:has(> .crew-block:nth-child(2)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .crew-block {
+    min-width: 0;
+    padding: 0.25rem 0.9rem 0.9rem;
+    border: 1px solid var(--pc-border);
+    border-radius: 12px;
+    background: var(--pc-surface);
+    color: var(--pc-text);
+  }
+  .crew-block-head {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 46px;
+  }
+  .crew-block-title {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .crew-block-name {
+    color: var(--pc-text);
+    font-weight: 600;
+    font-size: 0.875rem;
+  }
+  .crew-block-count {
+    color: var(--pc-text-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .crew-block-name + .crew-block-count::before {
+    content: " · ";
+  }
+  .crew-block-count[data-over] {
+    color: var(--pc-danger);
+    font-weight: 600;
+  }
+  .crew-block-body {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .crew-block-body > :first-child,
+  .crew-block-body > .crew-prose > :first-child {
+    margin-top: 0;
+  }
+  .crew-block-body > :last-child,
+  .crew-block-body > .crew-prose > :last-child {
+    margin-bottom: 0;
+  }
+  .crew-block .crew-pick-note {
+    margin-top: 0.65rem;
+  }
+  .crew-block-note {
+    margin: 0.6rem 0;
+    padding: 0.6rem 0.85rem;
+    border-radius: 10px;
+    background: var(--pc-surface-subtle);
+    border: 1px solid var(--pc-border);
+    color: var(--pc-text-muted);
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+  .crew-block-note > :first-child {
+    margin-top: 0;
+  }
+  .crew-block-note > :last-child {
+    margin-bottom: 0;
+  }
 }

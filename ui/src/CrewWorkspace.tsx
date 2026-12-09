@@ -11,6 +11,33 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
+import {
+  Archive as ArchiveIcon,
+  ArrowRight,
+  BookOpen,
+  Bot,
+  CheckCircle2,
+  FileText,
+  Folder,
+  HardDriveDownload,
+  Home as HomeIcon,
+  Kanban,
+  LogOut,
+  Moon,
+  Plug,
+  Plus,
+  RefreshCw,
+  Search as SearchIcon,
+  Settings as SettingsIcon,
+  Share2,
+  SlidersHorizontal,
+  Sparkles,
+  Sun,
+  X,
+} from "lucide-react";
+import { BackupsDialog } from "./features/BackupsDialog";
+import { Button } from "./components/ui/primitives";
+import { useColorScheme } from "./theme";
 import { NamedCopyAction, CopyControl, CopyGlyph, useCopyFeedback } from "./CopyFeedback";
 import { Icon } from "./Icon";
 import Brand from "./Brand";
@@ -41,6 +68,7 @@ import { useReaderSettings } from "./sessionGuide";
 import LabelsInput from "./LabelsInput";
 import { markdownExcerpt, markdownText } from "./markdownText";
 import { taskBrief } from "./reviewMarkup";
+import { blockName } from "./ReviewBlocks";
 import { ExcerptContent } from "./ExcerptContent";
 import { ReviewChoices, ReviewContent, ReviewDecision } from "./Review";
 import MarkdownField from "./MarkdownField";
@@ -198,20 +226,23 @@ import { t, tn } from "./i18n";
 // Page names, eyebrows and sort and filter labels below stay English in their
 // tables and are translated where they render: t(label).
 const nav: [View, string, ReactNode][] = [
-  ["home", "Home", icons.home],
-  ["board", "Tasks", icons.tasks],
-  ["memory", "Notes", icons.notes],
-  ["reviews", "Approvals", icons.approvals],
-  ["shared", "Shared", icons.shared],
-  ["agents", "Agents", icons.agent],
-  ["archive", "Archive", <Icon name="archive" />],
+  ["home", "Home", <HomeIcon size={16} />],
+  ["board", "Tasks", <Kanban size={16} />],
+  ["memory", "Notes", <FileText size={16} />],
+  ["reviews", "Approvals", <CheckCircle2 size={16} />],
+  ["shared", "Shared", <Share2 size={16} />],
+  ["agents", "Agents", <Bot size={16} />],
+  ["archive", "Archive", <ArchiveIcon size={16} />],
+];
+const secondaryNav: [View, string, ReactNode][] = [
+  ["connect", "Connect an agent", <Plug size={16} />],
+  ["guide", "Guide", <BookOpen size={16} />],
+  ["settings", "Settings", <SettingsIcon size={16} />],
 ];
 const pages: [View, string, ReactNode][] = [
   ...nav,
-  ["connect", "Connect an agent", "⇄"],
-  ["guide", "Guide", "?"],
-  ["search", "Search", "⌕"],
-  ["settings", "Settings", "⚙"],
+  ...secondaryNav,
+  ["search", "Search", <SearchIcon size={16} />],
 ];
 const eyebrows: Record<View, string> = {
   home: "START HERE",
@@ -488,11 +519,20 @@ function Empty({
   children: ReactNode;
 }) {
   return (
-    <div className="crew-empty">
-      <span aria-hidden="true">↗</span>
-      <h3>{title}</h3>
-      <p>{children}</p>
-      {action && <div className="crew-empty-action">{action}</div>}
+    <div className="pc-card p-10 sm:p-12 text-center space-y-3">
+      <div
+        aria-hidden="true"
+        className="mx-auto w-11 h-11 rounded-xl bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] grid place-items-center"
+      >
+        <Sparkles size={20} />
+      </div>
+      <h3 className="text-base font-semibold text-[var(--pc-text)] m-0">
+        {title}
+      </h3>
+      <p className="text-sm text-[var(--pc-text-muted)] max-w-md mx-auto m-0">
+        {children}
+      </p>
+      {action && <div className="pt-2 flex justify-center">{action}</div>}
     </div>
   );
 }
@@ -992,6 +1032,9 @@ export default function CrewWorkspace() {
     return () => clearTimeout(timer);
   }, [notice]);
   const [serverVersion, setServerVersion] = useState<ServerVersion | null>();
+  const [scheme, setScheme] = useColorScheme();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [backupsOpen, setBackupsOpen] = useState(false);
   // The owner's reader settings (0.36.0: the language) apply on load.
   const { instanceLineVisible, instanceLineColor } = useReaderSettings();
   useLayoutEffect(() => {
@@ -1999,21 +2042,26 @@ export default function CrewWorkspace() {
       }
     }, t("Your five starter agents and their buckets are ready."));
   const starterCrewBanner = !loading && !data.agents.length && (
-    <div className="crew-welcome">
-      <div>
-        <span className="crew-eyebrow">{t("START WITH A SMALL CREW")}</span>
-        <h2>{t("A shared brief for every agent.")}</h2>
-        <p>
+    <div className="pc-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[var(--pc-accent-soft)]/50 border-[var(--pc-accent)]/30">
+      <div className="space-y-1">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--pc-accent)]">
+          {t("START WITH A SMALL CREW")}
+        </span>
+        <h2 className="text-base font-semibold tracking-tight m-0">
+          {t("A shared brief for every agent.")}
+        </h2>
+        <p className="text-sm text-[var(--pc-text-muted)] m-0">
           {t("Create Build, Deploy, Design, Learn and Network with a bucket each. Edit their briefs to fit your work.")}
         </p>
       </div>
-      <button
-        className="crew-primary"
+      <Button
+        variant="primary"
         disabled={busy}
         onClick={() => void seed()}
       >
+        <Sparkles size={15} />
         {t("Set up starter crew")}
-      </button>
+      </Button>
     </div>
   );
   const archivedRow =
@@ -2045,14 +2093,18 @@ export default function CrewWorkspace() {
   };
   // The board's controls: one toolbar row on a desktop, the filter sheet on a phone.
   const boardSearchField = (
-    <label className="crew-search">
-      <span aria-hidden="true">⌕</span>
+    <div className="crew-search relative flex-1 min-w-[200px]">
+      <SearchIcon
+        size={14}
+        className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--pc-text-muted)] pointer-events-none"
+      />
       <input
         type="search"
         aria-label={t("Search tasks")}
         placeholder={t("Search tasks, or label:bug…")}
         title={t("Search titles, descriptions and labels. label:, agent: and status: filter; Enter turns them into filter chips.")}
         value={query}
+        className="pc-input h-9 pl-8 text-sm"
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Enter") return;
@@ -2063,12 +2115,13 @@ export default function CrewWorkspace() {
           updateBoard(changes);
         }}
       />
-    </label>
+    </div>
   );
   const assignmentSelect = (
     <select
       aria-label={t("Filter by assignment")}
       value={assignmentFilter}
+      className={phone ? "pc-select h-9 text-sm" : "pc-select !w-auto h-9 text-sm"}
       onChange={(e) => setAssignmentFilter(e.target.value)}
     >
       <option value="all">{t("All tasks")}</option>
@@ -2091,19 +2144,18 @@ export default function CrewWorkspace() {
     </select>
   );
   const sortControl = (
-    <label className="crew-sort" title={t("Sort tasks")}>
-      <span>{t("Sort")}</span>
-      <select
-        aria-label={t("Sort tasks")}
-        value={viewState.taskSort}
-        onChange={(e) =>
-          updateBoard({ taskSort: e.target.value as ViewState["taskSort"] })
-        }
-      >
-        <option value="updated">{t("Last updated")}</option>
-        <option value="held">{t("Oldest hold first")}</option>
-      </select>
-    </label>
+    <select
+      aria-label={t("Sort tasks")}
+      title={t("Sort tasks")}
+      value={viewState.taskSort}
+      className={phone ? "pc-select h-9 text-sm" : "pc-select !w-auto h-9 text-sm"}
+      onChange={(e) =>
+        updateBoard({ taskSort: e.target.value as ViewState["taskSort"] })
+      }
+    >
+      <option value="updated">{t("Last updated")}</option>
+      <option value="held">{t("Oldest hold first")}</option>
+    </select>
   );
   const filterFields = (
     <>
@@ -2181,40 +2233,59 @@ export default function CrewWorkspace() {
     </>
   );
   const agentRow = (
-    // One click per agent, like the Notes bucket cards; the same
-    // assignment filter as the select and the card footers.
-    <div className="crew-agent-row" role="group" aria-label={t("Filter by agent")}>
+    <div
+      className="flex flex-wrap items-center gap-1.5"
+      role="group"
+      aria-label={t("Filter by agent")}
+    >
       <button
         type="button"
-        className="crew-agent-chip"
         aria-pressed={assignmentFilter === "all"}
         aria-label={t("All agents, {n} open", { n: openTasks.length })}
         onClick={() => setAssignmentFilter("all")}
+        className={`crew-agent-chip min-h-8 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+          assignmentFilter === "all"
+            ? "border-[var(--pc-accent)] bg-[var(--pc-accent-soft)] text-[var(--pc-accent)]"
+            : "border-[var(--pc-border)] bg-[var(--pc-surface)] text-[var(--pc-text-muted)] hover:text-[var(--pc-text)] hover:border-[var(--pc-border-strong)]"
+        }`}
       >
-        {t("All")}
-        <span className="crew-agent-chip-count" aria-hidden="true">
+        <span>{t("All")}</span>
+        <span className="tabular-nums opacity-75" aria-hidden="true">
           {openTasks.length}
         </span>
       </button>
       {agentOptions.map(({ agent }) => {
         const agentName = val(agent, "name");
-        const count = openTasks.filter((x) => val(x, "assigned_agent") === agent.id).length;
+        const count = openTasks.filter(
+          (x) => val(x, "assigned_agent") === agent.id,
+        ).length;
         const selected = assignmentFilter === agent.id;
         return (
           <button
             type="button"
             key={agent.id}
-            className="crew-agent-chip"
             aria-pressed={selected}
             aria-label={t("{name}, {n} open", { name: agentName, n: count })}
-            title={selected ? t("Show all agents") : t("Filter by agent {name}", { name: agentName })}
+            title={
+              selected
+                ? t("Show all agents")
+                : t("Filter by agent {name}", { name: agentName })
+            }
             onClick={() => setAssignmentFilter(selected ? "all" : agent.id)}
+            className={`crew-agent-chip min-h-8 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+              selected
+                ? "border-[var(--pc-accent)] bg-[var(--pc-accent-soft)] text-[var(--pc-accent)]"
+                : "border-[var(--pc-border)] bg-[var(--pc-surface)] text-[var(--pc-text-muted)] hover:text-[var(--pc-text)] hover:border-[var(--pc-border-strong)]"
+            }`}
           >
-            <span className="crew-avatar" aria-hidden="true">
+            <span
+              className="w-5 h-5 rounded-full bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] text-[10px] font-bold grid place-items-center"
+              aria-hidden="true"
+            >
               {agentInitials(agentName, data.agents)}
             </span>
-            {agentName}
-            <span className="crew-agent-chip-count" aria-hidden="true">
+            <span>{agentName}</span>
+            <span className="tabular-nums opacity-75" aria-hidden="true">
               {count}
             </span>
           </button>
@@ -2223,15 +2294,21 @@ export default function CrewWorkspace() {
       {unassignedCount > 0 && (
         <button
           type="button"
-          className="crew-agent-chip"
           aria-pressed={assignmentFilter === "unassigned"}
           aria-label={t("Unassigned, {n} open", { n: unassignedCount })}
           onClick={() =>
-            setAssignmentFilter(assignmentFilter === "unassigned" ? "all" : "unassigned")
+            setAssignmentFilter(
+              assignmentFilter === "unassigned" ? "all" : "unassigned",
+            )
           }
+          className={`crew-agent-chip min-h-8 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+            assignmentFilter === "unassigned"
+              ? "border-[var(--pc-accent)] bg-[var(--pc-accent-soft)] text-[var(--pc-accent)]"
+              : "border-[var(--pc-border)] bg-[var(--pc-surface)] text-[var(--pc-text-muted)] hover:text-[var(--pc-text)] hover:border-[var(--pc-border-strong)]"
+          }`}
         >
-          {t("Unassigned")}
-          <span className="crew-agent-chip-count" aria-hidden="true">
+          <span>{t("Unassigned")}</span>
+          <span className="tabular-nums opacity-75" aria-hidden="true">
             {unassignedCount}
           </span>
         </button>
@@ -2327,81 +2404,193 @@ export default function CrewWorkspace() {
       onOpenBucket={(row) => openItem("bucket", row)}
     />
   );
+  const sidebarContent = (
+    <div className="flex flex-col h-full">
+      <div className="p-4 flex items-center justify-between border-b border-[var(--pc-border)]">
+        <a
+          href={viewHashes.home}
+          aria-label={t("Crew, go to Home")}
+          onClick={() => setDrawerOpen(false)}
+          className="crew-logo text-left no-underline rounded-lg hover:opacity-85 transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--pc-accent)] focus-visible:outline-offset-2"
+        >
+          <Brand />
+        </a>
+        <button
+          type="button"
+          className="md:hidden pc-btn pc-btn--ghost pc-btn--icon"
+          aria-label="Close navigation"
+          onClick={() => setDrawerOpen(false)}
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="p-3 space-y-1 flex-1 overflow-y-auto">
+        <Button
+          variant="primary"
+          className="w-full mb-2.5"
+          aria-haspopup="dialog"
+          aria-expanded={!!createAnchor}
+          onClick={(e) => {
+            setDrawerOpen(false);
+            setCreateAnchor(e.currentTarget as HTMLElement);
+          }}
+        >
+          <Plus size={16} />
+          {t("New")}
+        </Button>
+
+        <nav aria-label={t("Workspace")} className="space-y-0.5">
+          {nav.map(([key, label, icon]) => {
+            const active = view === key;
+            return (
+              <a
+                key={key}
+                href={viewHashes[key]}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setDrawerOpen(false)}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium no-underline transition-colors ${
+                  active
+                    ? "bg-[var(--pc-accent-soft)] text-[var(--pc-accent)]"
+                    : "text-[var(--pc-text-muted)] hover:bg-[var(--pc-surface-subtle)] hover:text-[var(--pc-text)]"
+                }`}
+              >
+                <span aria-hidden="true" className="shrink-0 inline-flex">
+                  {icon}
+                </span>
+                <span className="flex-1 text-left truncate">{t(label)}</span>
+                {key === "reviews" && pending.length > 0 && (
+                  <b className="px-1.5 py-0.5 rounded-full text-[11px] font-semibold tabular-nums bg-[var(--pc-accent)] text-[var(--pc-accent-text)]">
+                    {pending.length}
+                  </b>
+                )}
+              </a>
+            );
+          })}
+        </nav>
+
+        <div className="crew-sidebar-bottom pt-4 mt-3 border-t border-[var(--pc-border)] space-y-0.5">
+          <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--pc-text-muted)]">
+            {t("Workspace")}
+          </div>
+          {secondaryNav.map(([key, label, icon]) => {
+            const active = view === key;
+            return (
+              <a
+                key={key}
+                href={viewHashes[key]}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setDrawerOpen(false)}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium no-underline transition-colors ${
+                  active
+                    ? "bg-[var(--pc-accent-soft)] text-[var(--pc-accent)]"
+                    : "text-[var(--pc-text-muted)] hover:bg-[var(--pc-surface-subtle)] hover:text-[var(--pc-text)]"
+                }`}
+              >
+                <span aria-hidden="true" className="shrink-0 inline-flex">
+                  {icon}
+                </span>
+                <span className="flex-1 text-left truncate">{t(label)}</span>
+              </a>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="p-3 border-t border-[var(--pc-border)] flex items-center justify-between gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setDrawerOpen(false);
+            setBackupsOpen(true);
+          }}
+          title={t("Backup")}
+        >
+          <HardDriveDownload size={15} />
+          {t("Backup")}
+        </Button>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Toggle color theme"
+            onClick={() => setScheme(scheme === "light" ? "dark" : "light")}
+          >
+            {scheme === "light" ? <Moon size={15} /> : <Sun size={15} />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("Sign out")}
+            title={t("Sign out")}
+            onClick={() => api.logout()}
+          >
+            <LogOut size={15} />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const statusDotClass: Record<string, string> = {
+    todo: "bg-[var(--pc-text-muted)]",
+    in_progress: "bg-[var(--pc-info)]",
+    needs_review: "bg-[var(--pc-warn)]",
+    done: "bg-[var(--pc-accent)]",
+  };
+
+  const pageWidthClass =
+    view === "settings" || view === "connect"
+      ? "max-w-3xl mx-auto"
+      : view === "reviews" || view === "shared" || view === "guide" || view === "search"
+        ? "max-w-4xl mx-auto"
+        : view === "board"
+          ? "max-w-7xl mx-auto"
+          : "max-w-5xl mx-auto";
+
   return (
     <HelpModeContext.Provider value={helpMode(connection)}>
-    <div className={phone ? "crew-app crew-phone" : "crew-app"}>
+    <div className={`min-h-dvh flex bg-[var(--pc-bg)] text-[var(--pc-text)] crew-app${phone ? " crew-phone" : ""}`}>
       {instanceLineVisible && (
         <div className="crew-instance-line" aria-hidden="true" style={{ backgroundColor: instanceLineColor }} />
       )}
-      {phone ? (
-        <MobileTabBar view={view} pending={pending.length} />
-      ) : (
-      <aside className="crew-sidebar">
-        <a
-          className="crew-logo"
-          href={viewHashes.home}
-          aria-label={t("Crew, go to Home")}
-        >
-          <Brand />
-          <strong>Crew</strong>
-        </a>
-        <nav aria-label={t("Workspace")}>
-          {nav.map(([key, label, icon]) => (
-            <a
-              key={key}
-              href={viewHashes[key]}
-              aria-current={view === key ? "page" : undefined}
-            >
-              <span aria-hidden="true">{icon}</span>
-              {t(label)}
-              {key === "reviews" && pending.length > 0 && (
-                <b>{pending.length}</b>
-              )}
-            </a>
-          ))}
-        </nav>
-        <div className="crew-sidebar-bottom">
-          <a
-            className="crew-sidebar-link"
-            href={viewHashes.connect}
-            aria-current={view === "connect" ? "page" : undefined}
-          >
-            {t("Connect an agent")}
-          </a>
-          <a
-            className="crew-sidebar-link"
-            href={viewHashes.guide}
-            aria-current={view === "guide" ? "page" : undefined}
-          >
-            {t("Guide")}
-          </a>
-          <a
-            className="crew-sidebar-link"
-            href={viewHashes.settings}
-            aria-current={view === "settings" ? "page" : undefined}
-          >
-            {t("Settings")}
-          </a>
-          <div className="crew-sidebar-account">
-            <button type="button" onClick={() => api.logout()}>
-              <Icon name="signOut" />
-              {t("Sign out")}
-            </button>
-          </div>
-        </div>
+
+      {/* Desktop sidebar (Forms & Links parity) */}
+      <aside className="crew-sidebar hidden md:block w-[248px] shrink-0 border-r border-[var(--pc-border)] bg-[var(--pc-surface)] sticky top-0 h-dvh">
+        {sidebarContent}
       </aside>
+
+      {/* Mobile slide-over drawer (Forms & Links parity) */}
+      {drawerOpen && (
+        <div className="md:hidden fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-black/40"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="relative z-10 w-[264px] bg-[var(--pc-surface)] h-full shadow-xl">
+            {sidebarContent}
+          </aside>
+        </div>
       )}
-      <main className="crew-main">
+
+      {/* Main area */}
+      <div className="flex-1 min-w-0 flex flex-col">
         {serverVersion?.localOnly && (
-          <aside role="status" className="drop-storage-warning">
+          <aside
+            role="status"
+            className="px-4 py-2 text-xs font-medium bg-[var(--pc-warn-soft)] text-[var(--pc-warn)] border-b border-[var(--pc-border)] text-center"
+          >
             {t("Not backed up: data lives only on this app’s disk.")}
           </aside>
         )}
+
         {phone ? (
           <MobileTopBar
             title={t(pages.find((x) => x[0] === view)?.[1] ?? "")}
             view={view}
             search={globalSearch}
+            onOpenDrawer={() => setDrawerOpen(true)}
             filter={
               showBoard
                 ? {
@@ -2431,90 +2620,128 @@ export default function CrewWorkspace() {
             }}
           />
         ) : (
-        <header className="crew-topbar">
-          <span>POCKETCONTEXT / CREW</span>
-          <div>
-            {globalSearch}
-            <button
-              className={`crew-refresh${refreshing ? " is-refreshing" : ""}`}
-              aria-label={t("Refresh")}
-              title={refreshing ? t("Refreshing…") : t("Refresh")}
-              aria-busy={refreshing || undefined}
-              disabled={busy || loading || refreshing}
-              onClick={() => void refreshNow()}
-            >
-              <span className="crew-refresh-icon" aria-hidden="true">
-                ↻
-              </span>
-            </button>
-          </div>
-        </header>
-        )}
-        {refreshStatus && (
-          <p
-            className={`crew-refresh-status${refreshStatus.ok ? "" : " is-error"}`}
-            role={refreshStatus.ok ? "status" : "alert"}
-          >
-            {refreshStatus.text}
-          </p>
-        )}
-        <section className="crew-content">
-          {!phone && (
-          <div className="crew-heading" ref={view === "shared" ? setSharedHeader : undefined}>
-            <div>
-              <p className="crew-eyebrow">{t(eyebrows[view])}</p>
-              <div className="crew-title-row">
-                <h1>{t(pages.find((x) => x[0] === view)?.[1] ?? "")}</h1>
-                {titleHelp && <Help topic={titleHelp} />}
-              </div>
-              <p>{descriptions[view]}</p>
-            </div>
-            {view === "home" && (
-              <button
-                className="crew-primary"
-                aria-haspopup="dialog"
-                aria-expanded={!!createAnchor}
-                onClick={(e) => setCreateAnchor(e.currentTarget)}
-              >
-                {t("＋ New")}
-              </button>
-            )}
-            {showBoard && (
-              <button
-                className="crew-primary"
-                onClick={() => setDialog({ kind: "task" })}
-              >
-                {t("＋ New task")}
-              </button>
-            )}
-            {showMemory && (
-              <div className="crew-actions">
-                <button onClick={() => setDialog({ kind: "bucket" })}>
-                  {t("New bucket")}
-                </button>
-                <button
-                  className="crew-primary"
-                  disabled={!data.buckets.length}
-                  onClick={() => setDialog({ kind: "note" })}
+          <header className="hidden md:block px-6 lg:px-8 py-2.5 border-b border-[var(--pc-border)] bg-[var(--pc-surface)] sticky top-0 z-20">
+            <div className={`${pageWidthClass} flex items-center justify-between gap-4`}>
+              <div className="flex-1 max-w-md min-w-0">{globalSearch}</div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className={refreshing ? "is-refreshing" : ""}
+                  aria-label={t("Refresh")}
+                  title={refreshing ? t("Refreshing…") : t("Refresh")}
+                  aria-busy={refreshing || undefined}
+                  disabled={busy || loading || refreshing}
+                  onClick={() => void refreshNow()}
                 >
-                  {t("＋ New note")}
-                </button>
+                  <span className="crew-refresh-icon inline-flex" aria-hidden="true">
+                    <RefreshCw size={15} />
+                  </span>
+                </Button>
               </div>
-            )}
-            {view === "agents" && (
-              <button
-                className="crew-primary"
-                onClick={() => setDialog({ kind: "agent" })}
-              >
-                {t("＋ New agent")}
-              </button>
-            )}
+            </div>
+          </header>
+        )}
+
+        {refreshStatus && (
+          <div className="px-4 sm:px-6 md:px-8 pt-3">
+            <p
+              className={`${pageWidthClass} px-3.5 py-2 rounded-lg text-xs font-medium m-0 ${
+                refreshStatus.ok
+                  ? "bg-[var(--pc-accent-soft)] text-[var(--pc-accent)]"
+                  : "bg-[var(--pc-danger-soft)] text-[var(--pc-danger)]"
+              }`}
+              role={refreshStatus.ok ? "status" : "alert"}
+            >
+              {refreshStatus.text}
+            </p>
           </div>
+        )}
+
+        <main className="flex-1 p-4 sm:p-6 md:p-8 min-w-0">
+          <div className={`${pageWidthClass} space-y-6`}>
+          {!phone && (
+            <div
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              ref={view === "shared" ? setSharedHeader : undefined}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h1 className="text-2xl font-semibold tracking-tight m-0">
+                    {t(pages.find((x) => x[0] === view)?.[1] ?? "")}
+                  </h1>
+                  {titleHelp && <Help topic={titleHelp} />}
+                </div>
+                <p className="text-sm text-[var(--pc-text-muted)] mt-0.5 mb-0">
+                  {descriptions[view]}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                {view === "home" && (
+                  <Button
+                    variant="primary"
+                    aria-label={t("＋ New")}
+                    aria-haspopup="dialog"
+                    aria-expanded={!!createAnchor}
+                    onClick={(e) => setCreateAnchor(e.currentTarget as HTMLElement)}
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                    <span>{t("＋ New").replace(/^＋\s*/, "")}</span>
+                  </Button>
+                )}
+                {showBoard && (
+                  <Button
+                    variant="primary"
+                    aria-label={t("＋ New task")}
+                    onClick={() => setDialog({ kind: "task" })}
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                    <span>{t("＋ New task").replace(/^＋\s*/, "")}</span>
+                  </Button>
+                )}
+                {showMemory && (
+                  <>
+                    <Button
+                      variant="secondary"
+                      onClick={() => setDialog({ kind: "bucket" })}
+                    >
+                      <Folder size={15} aria-hidden="true" />
+                      {t("New bucket")}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      aria-label={t("＋ New note")}
+                      disabled={!data.buckets.length}
+                      onClick={() => setDialog({ kind: "note" })}
+                    >
+                      <Plus size={15} aria-hidden="true" />
+                      <span>{t("＋ New note").replace(/^＋\s*/, "")}</span>
+                    </Button>
+                  </>
+                )}
+                {view === "agents" && (
+                  <Button
+                    variant="primary"
+                    aria-label={t("＋ New agent")}
+                    onClick={() => setDialog({ kind: "agent" })}
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                    <span>{t("＋ New agent").replace(/^＋\s*/, "")}</span>
+                  </Button>
+                )}
+              </div>
+            </div>
           )}
+
           {error && (
-            <div className="crew-alert" role="alert">
-              {error}{" "}
-              <button onClick={() => void load()}>{t("Reload workspace")}</button>
+            <div
+              className="crew-alert flex items-center justify-between gap-3 flex-wrap"
+              role="alert"
+            >
+              <span>{error}</span>
+              <Button variant="secondary" size="sm" onClick={() => void load()}>
+                {t("Reload workspace")}
+              </Button>
             </div>
           )}
           {notice && (
@@ -2523,16 +2750,23 @@ export default function CrewWorkspace() {
             </p>
           )}
           {loading && view !== "guide" && (
-            <p className="crew-workspace-loading" role="status">{t("Loading your workspace…")}</p>
+            <p
+              className="text-sm text-[var(--pc-text-muted)]"
+              role="status"
+            >
+              {t("Loading your workspace…")}
+            </p>
           )}
           {view !== "home" && starterCrewBanner}
+
+          {/* Tasks filter toolbar (Links-style filter bar) */}
           {showBoard && !phone && (
-            <div className="crew-toolbar">
+            <div className="crew-toolbar pc-card p-3 flex flex-wrap items-center gap-2.5">
               {boardSearchField}
               {assignmentSelect}
               {sortControl}
               <div
-                className="crew-filters"
+                className="relative"
                 ref={filtersRef}
                 onKeyDown={(e) => {
                   if (e.key !== "Escape" || !filtersOpen) return;
@@ -2544,31 +2778,37 @@ export default function CrewWorkspace() {
                 <button
                   type="button"
                   ref={filtersButton}
-                  className={chips.length ? "crew-filters-button active" : "crew-filters-button"}
                   aria-expanded={filtersOpen}
                   aria-controls="crew-filters-panel"
                   onClick={() => setFiltersOpen((open) => !open)}
+                  className={`pc-btn h-9 !py-0 px-3 text-sm ${
+                    chips.length ? "pc-btn--primary" : "pc-btn--secondary"
+                  }`}
                 >
-                  {t("Filters")}{chips.length ? ` · ${chips.length}` : ""}
+                  <SlidersHorizontal size={14} />
+                  {t("Filters")}
+                  {chips.length ? ` · ${chips.length}` : ""}
                 </button>
                 {filtersOpen && (
                   <div
                     id="crew-filters-panel"
-                    className="crew-filters-panel"
+                    className="absolute right-0 top-[calc(100%+6px)] z-30 w-72 pc-card p-4 shadow-xl space-y-3"
                     role="group"
                     aria-label={t("Task filters")}
                   >
-                    {filterFields}
-                    <button
-                      type="button"
-                      className="crew-filters-done"
-                      onClick={() => {
-                        setFiltersOpen(false);
-                        filtersButton.current?.focus();
-                      }}
-                    >
-                      {t("Done")}
-                    </button>
+                    <div className="space-y-3">{filterFields}</div>
+                    <div className="pt-2 border-t border-[var(--pc-border)] flex justify-end">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          setFiltersOpen(false);
+                          filtersButton.current?.focus();
+                        }}
+                      >
+                        {t("Done")}
+                      </Button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -2576,7 +2816,11 @@ export default function CrewWorkspace() {
           )}
           {showBoard && !phone && data.agents.length > 0 && agentRow}
           {showBoard && phone && boardSheet && (
-            <Sheet title={t("Filters")} className="crew-filter-sheet" onClose={() => setBoardSheet(false)}>
+            <Sheet
+              title={t("Filters")}
+              className="crew-filter-sheet"
+              onClose={() => setBoardSheet(false)}
+            >
               {boardSearchField}
               <div className="crew-sheet-section crew-sheet-field">
                 <h3>{t("Scope")}</h3>
@@ -2592,16 +2836,20 @@ export default function CrewWorkspace() {
                   {agentRow}
                 </div>
               )}
-              <div className="crew-sheet-section crew-sheet-filters">
+              <div className="crew-sheet-section space-y-3">
                 <h3>{t("More filters")}</h3>
                 {filterFields}
               </div>
             </Sheet>
           )}
           {view === "board" && (boardFiltered || boardSearched) && (
-            <div className="crew-filter-chips" role="group" aria-label={t("Active filters")}>
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="group"
+              aria-label={t("Active filters")}
+            >
               {phone && boardSearched && (
-                <span className="crew-chip crew-filter-chip">
+                <span className="crew-chip">
                   “{query}”
                   <button
                     type="button"
@@ -2613,11 +2861,13 @@ export default function CrewWorkspace() {
                 </span>
               )}
               {phone && assignmentFilter !== "all" && (
-                <span className="crew-chip crew-filter-chip">
+                <span className="crew-chip">
                   {assignmentLabel}
                   <button
                     type="button"
-                    aria-label={t("Remove filter {name}", { name: assignmentLabel })}
+                    aria-label={t("Remove filter {name}", {
+                      name: assignmentLabel,
+                    })}
                     onClick={() => setAssignmentFilter("all")}
                   >
                     ×
@@ -2625,7 +2875,7 @@ export default function CrewWorkspace() {
                 </span>
               )}
               {chips.map((chip) => (
-                <span className="crew-chip crew-filter-chip" key={chip.key}>
+                <span className="crew-chip" key={chip.key}>
                   {chip.label}
                   <button
                     type="button"
@@ -2636,10 +2886,17 @@ export default function CrewWorkspace() {
                   </button>
                 </span>
               ))}
-              <span className="crew-filter-count" role="status">
+              <span
+                className="crew-filter-count text-xs text-[var(--pc-text-muted)] tabular-nums"
+                role="status"
+              >
                 {tn(boardTasks.length, "{n} task", "{n} tasks")}
               </span>
-              <button type="button" className="crew-clear-filters" onClick={clearBoard}>
+              <button
+                type="button"
+                className="text-xs font-medium text-[var(--pc-accent)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                onClick={clearBoard}
+              >
                 {t("Clear all")}
               </button>
             </div>
@@ -2658,6 +2915,7 @@ export default function CrewWorkspace() {
               }}
             />
           )}
+
           {view === "home" && (
             <Home
               starterCrewBanner={starterCrewBanner}
@@ -2735,186 +2993,301 @@ export default function CrewWorkspace() {
               onSectionShown={sectionShown}
             />
           )}
+
           {emptyBoard && (
-            <section className="crew-board-empty" aria-labelledby="crew-first-task">
-              <span className="crew-board-empty-icon" aria-hidden="true">{icons.tasks}</span>
-              <h2 id="crew-first-task">{archived.tasks.length ? t("No active tasks") : t("No tasks yet")}</h2>
-              <p>{t("Start with a title. You can assign the task to an agent later.")}</p>
-              <button className="crew-primary" onClick={() => setDialog({ kind: "task" })}>
-                {archived.tasks.length ? t("New task") : t("Create your first task")}
-              </button>
+            <section
+              className="pc-card p-12 text-center space-y-3 max-w-2xl mx-auto"
+              aria-labelledby="crew-first-task"
+            >
+              <div
+                className="mx-auto w-11 h-11 rounded-xl bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] grid place-items-center"
+                aria-hidden="true"
+              >
+                <Kanban size={22} />
+              </div>
+              <h2 id="crew-first-task" className="text-lg font-semibold m-0">
+                {archived.tasks.length ? t("No active tasks") : t("No tasks yet")}
+              </h2>
+              <p className="text-sm text-[var(--pc-text-muted)] max-w-md mx-auto m-0">
+                {t("Start with a title. You can assign the task to an agent later.")}
+              </p>
+              <div className="pt-2">
+                <Button
+                  variant="primary"
+                  onClick={() => setDialog({ kind: "task" })}
+                >
+                  <Plus size={16} />
+                  {archived.tasks.length
+                    ? t("New task")
+                    : t("Create your first task")}
+                </Button>
+              </div>
             </section>
           )}
+
           {showBoard && (
-            <div className={phone ? "crew-board crew-board-phone" : "crew-board"}>
+            <div
+              className={
+                phone
+                  ? "space-y-3"
+                  : "grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4 items-start"
+              }
+            >
               {boardColumns
                 .filter((c) => !phone || c.status === shownColumn)
                 .map(({ status, label, tasks, done, shown }) => {
-                const card = (x: Row) => (
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openItem("task", x); }
-                    }}
-                    className="crew-task-card"
-                    key={x.id}
-                    onClick={() => openItem("task", x)}
-                  >
-                    <div className="crew-tags">
-                      {val(x, "status") === "wont_do" && (
-                        <FilterChipButton
-                          className="crew-wont-do"
-                          label={t("Filter by status Won't do")}
-                          onFilter={() => updateBoard({ status: "wont_do" })}
-                        >
-                          {t("Won't do")}
-                        </FilterChipButton>
-                      )}
-                      {!isClosed(x) && (
-                        <HoldChip
-                          task={x}
-                          onFilter={(hold) => updateBoard({ hold, heldOver: "" })}
+                  const card = (x: Row) => (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (
+                          e.target === e.currentTarget &&
+                          (e.key === "Enter" || e.key === " ")
+                        ) {
+                          e.preventDefault();
+                          openItem("task", x);
+                        }
+                      }}
+                      key={x.id}
+                      onClick={() => openItem("task", x)}
+                      className="crew-task-card pc-card p-3.5 space-y-2.5 cursor-pointer hover:border-[var(--pc-accent)]/60 hover:shadow-xs transition-all text-left focus-visible:outline-2 focus-visible:outline-[var(--pc-accent)]"
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {val(x, "status") === "wont_do" && (
+                          <FilterChipButton
+                            className="crew-wont-do"
+                            label={t("Filter by status Won't do")}
+                            onFilter={() => updateBoard({ status: "wont_do" })}
+                          >
+                            {t("Won't do")}
+                          </FilterChipButton>
+                        )}
+                        {!isClosed(x) && (
+                          <HoldChip
+                            task={x}
+                            onFilter={(hold) =>
+                              updateBoard({ hold, heldOver: "" })
+                            }
+                          />
+                        )}
+                        <ClaimChip task={x} />
+                        {wakeMissing.has(x.id) && <WakeMissingChip />}
+                        {pending.some((r) => val(r, "task") === x.id) && (
+                          <span className="crew-human">{t("Human")}</span>
+                        )}
+                        {x.handoff_limited === true && (
+                          <span
+                            className="crew-human"
+                            title={t(
+                              "Stopped after too many consecutive agent reassignments. Review it, then set Ready.",
+                            )}
+                          >
+                            {t("Handoff limit")}
+                          </span>
+                        )}
+                        {Number(x.comment_wake_generation) > 0 &&
+                          Number(x.comment_wake_generation) ===
+                            Number(x.wake_generation) && (
+                            <span
+                              className="pc-chip pc-chip--info"
+                              title={t(
+                                "Your comment wakes the assignee when the current execution finishes.",
+                              )}
+                            >
+                              {t("Comment wake pending")}
+                            </span>
+                          )}
+                        {list(x, "labels")
+                          .filter(
+                            (l) =>
+                              !val(x, "assigned_agent") ||
+                              l.toLowerCase() !==
+                                name(val(x, "assigned_agent")).toLowerCase(),
+                          )
+                          .map((l) => (
+                            <FilterChipButton
+                              className="crew-chip"
+                              key={l}
+                              label={t("Filter by label {label}", { label: l })}
+                              onFilter={() => updateBoard({ label: l })}
+                            >
+                              {l}
+                            </FilterChipButton>
+                          ))}
+                      </div>
+                      {thumbs[x.id] && (
+                        <CardThumbnail
+                          thumb={thumbs[x.id]}
+                          token={thumbToken}
                         />
                       )}
-                      <ClaimChip task={x} />
-                      {wakeMissing.has(x.id) && <WakeMissingChip />}
-                      {pending.some((r) => val(r, "task") === x.id) && (
-                        <span className="crew-human">{t("Human")}</span>
+                      <h3 className="text-sm font-semibold text-[var(--pc-text)] leading-snug m-0 line-clamp-2">
+                        {val(x, "title")}
+                      </h3>
+                      {!phone && (
+                        <p className="text-xs text-[var(--pc-text-muted)] leading-relaxed m-0 line-clamp-3">
+                          <ExcerptContent
+                            excerpt={markdownExcerpt(
+                              taskBrief(val(x, "description")),
+                              150,
+                            )}
+                          />
+                        </p>
                       )}
-                      {x.handoff_limited === true && (
-                        <span
-                          className="crew-human"
-                          title={t("Stopped after too many consecutive agent reassignments. Review it, then set Ready.")}
-                        >
-                          {t("Handoff limit")}
-                        </span>
+                      {invalidAssignment(x) && (
+                        <p className="text-xs text-[var(--pc-danger)] font-medium m-0">
+                          {t(
+                            "Assigned agent is inactive or unavailable. Reassign this task.",
+                          )}
+                        </p>
                       )}
-                      {Number(x.comment_wake_generation) > 0 &&
-                        Number(x.comment_wake_generation) ===
-                          Number(x.wake_generation) && (
-                          <span title={t("Your comment wakes the assignee when the current execution finishes.")}>
-                            {t("Comment wake pending")}
-                          </span>
-                        )}
-                      {list(x, "labels").filter((l) => !val(x, "assigned_agent") || l.toLowerCase() !== name(val(x, "assigned_agent")).toLowerCase()).map((l) => (
-                        <FilterChipButton
-                          className="crew-chip crew-label-filter"
-                          key={l}
-                          label={t("Filter by label {label}", { label: l })}
-                          onFilter={() => updateBoard({ label: l })}
-                        >
-                          {l}
-                        </FilterChipButton>
-                      ))}
-                    </div>
-                    {thumbs[x.id] && (
-                      <CardThumbnail
-                        thumb={thumbs[x.id]}
-                        token={thumbToken}
-                      />
-                    )}
-                    <h3>{val(x, "title")}</h3>
-                    <p><ExcerptContent excerpt={markdownExcerpt(taskBrief(val(x, "description")), 150)} /></p>
-                    {invalidAssignment(x) && (
-                      <p className="crew-assignment-warning">
-                        {t("Assigned agent is inactive or unavailable. Reassign this task.")}
-                      </p>
-                    )}
-                    <footer>
-                      {val(x, "assigned_agent") && !invalidAssignment(x) ? (
-                        <FilterChipButton
-                          className="crew-card-agent"
-                          label={t("Filter by agent {name}", { name: name(val(x, "assigned_agent")) })}
-                          onFilter={() => setAssignmentFilter(val(x, "assigned_agent"))}
-                        >
-                          <span className="crew-avatar" aria-hidden="true">
-                            {name(val(x, "assigned_agent")).slice(0, 1)}
-                          </span>
-                          {name(val(x, "assigned_agent"))}
-                        </FilterChipButton>
-                      ) : (
-                        <>
-                          <span className="crew-avatar">
-                            {name(val(x, "assigned_agent")).slice(0, 1)}
-                          </span>
-                          {name(val(x, "assigned_agent"))}
-                        </>
-                      )}
-                      {val(x, "claimed_by") && <CardClaimHolder task={x} />}
-                    </footer>
-                  </div>
-                );
-                return (
-                  <section
-                    className={
-                      highlightColumn === status
-                        ? "crew-column crew-column-highlight"
-                        : "crew-column"
-                    }
-                    key={status}
-                    ref={(el) => {
-                      columnRefs.current[status] = el;
-                    }}
-                    tabIndex={-1}
-                    aria-labelledby={`crew-column-${status}`}
-                  >
-                    <div className="crew-column-head">
-                      <h2 id={`crew-column-${status}`}>
-                        <i className={status} />
-                        {t(label)}
-                        <span>{tasks.length}</span>
-                      </h2>
-                      <Help topic={statusHelp[status]} />
-                    </div>
-                    {shown.map(card)}
-                    {done && done.older > 0 && (
-                      <button
-                        type="button"
-                        className="crew-show-older"
-                        onClick={() => setShowOlderDone(true)}
-                        title={t("Closed tasks not changed in the last 7 days")}
-                      >
-                        {t("Show older ({n})", { n: done.older })}
-                      </button>
-                    )}
-                    {!tasks.length && (
-                      <div className="crew-column-empty">
-                        {boardSearched || boardFiltered ? (
-                          t("No matching tasks")
-                        ) : status === "todo" ? (
-                          <>
-                            <p>{t("New tasks start here.")}</p>
-                            <button onClick={() => setDialog({ kind: "task" })}>
-                              {t("＋ Add a task")}
-                            </button>
-                          </>
-                        ) : status === "in_progress" ? (
-                          t("Tasks being worked on appear here.")
-                        ) : status === "needs_review" ? (
-                          t("Drafts sent for your approval appear here.")
+                      <footer className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--pc-border)]/70 text-xs text-[var(--pc-text-muted)]">
+                        {val(x, "assigned_agent") && !invalidAssignment(x) ? (
+                          <FilterChipButton
+                            className="inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-xs font-medium text-[var(--pc-text-muted)] hover:text-[var(--pc-text)]"
+                            label={t("Filter by agent {name}", {
+                              name: name(val(x, "assigned_agent")),
+                            })}
+                            onFilter={() =>
+                              setAssignmentFilter(val(x, "assigned_agent"))
+                            }
+                          >
+                            <span
+                              className="w-5 h-5 rounded-full bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] text-[10px] font-bold grid place-items-center"
+                              aria-hidden="true"
+                            >
+                              {name(val(x, "assigned_agent")).slice(0, 1)}
+                            </span>
+                            <span className="truncate">
+                              {name(val(x, "assigned_agent"))}
+                            </span>
+                          </FilterChipButton>
                         ) : (
-                          t("Finished tasks appear here.")
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="w-5 h-5 rounded-full bg-[var(--pc-surface-subtle)] text-[var(--pc-text-muted)] text-[10px] font-bold grid place-items-center">
+                              {name(val(x, "assigned_agent")).slice(0, 1)}
+                            </span>
+                            <span>{name(val(x, "assigned_agent"))}</span>
+                          </span>
                         )}
+                        {val(x, "claimed_by") && <CardClaimHolder task={x} />}
+                      </footer>
+                    </div>
+                  );
+                  return (
+                    <section
+                      className={`crew-column rounded-xl border border-[var(--pc-border)] bg-[var(--pc-surface-subtle)]/55 p-3 space-y-2.5 min-w-0 ${
+                        highlightColumn === status ? "crew-column-highlight" : ""
+                      }`}
+                      key={status}
+                      ref={(el) => {
+                        columnRefs.current[status] = el;
+                      }}
+                      tabIndex={-1}
+                      aria-labelledby={`crew-column-${status}`}
+                    >
+                      <div className="flex items-center justify-between gap-2 px-1">
+                        <h2
+                          id={`crew-column-${status}`}
+                          className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--pc-text-muted)] m-0"
+                        >
+                          <i
+                            className={`${status} w-2 h-2 rounded-full inline-block ${
+                              statusDotClass[status] ?? "bg-[var(--pc-text-muted)]"
+                            }`}
+                          />
+                          {t(label)}
+                          <span className="px-1.5 py-0.5 rounded-full bg-[var(--pc-surface)] border border-[var(--pc-border)] text-[11px] tabular-nums text-[var(--pc-text)]">
+                            {tasks.length}
+                          </span>
+                        </h2>
+                        <Help topic={statusHelp[status]} />
                       </div>
-                    )}
-                  </section>
-                );
-              })}
+                      <div className="space-y-2.5">{shown.map(card)}</div>
+                      {done && done.older > 0 && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="w-full"
+                          onClick={() => setShowOlderDone(true)}
+                          title={t(
+                            "Closed tasks not changed in the last 7 days",
+                          )}
+                        >
+                          {t("Show older ({n})", { n: done.older })}
+                        </Button>
+                      )}
+                      {!tasks.length && (
+                        <div className="rounded-lg border border-dashed border-[var(--pc-border-strong)] p-5 text-center text-xs text-[var(--pc-text-muted)] space-y-2">
+                          {boardSearched || boardFiltered ? (
+                            <p className="m-0">{t("No matching tasks")}</p>
+                          ) : status === "todo" ? (
+                            <>
+                              <p className="m-0">{t("New tasks start here.")}</p>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setDialog({ kind: "task" })}
+                              >
+                                <Plus size={13} />
+                                {t("＋ Add a task")}
+                              </Button>
+                            </>
+                          ) : status === "in_progress" ? (
+                            <p className="m-0">
+                              {t("Tasks being worked on appear here.")}
+                            </p>
+                          ) : status === "needs_review" ? (
+                            <p className="m-0">
+                              {t("Drafts sent for your approval appear here.")}
+                            </p>
+                          ) : (
+                            <p className="m-0">
+                              {t("Finished tasks appear here.")}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
             </div>
           )}
+
           {emptyMemory && (
-            <section className="crew-board-empty" aria-labelledby="crew-first-bucket">
-              <span className="crew-board-empty-icon" aria-hidden="true">{icons.notes}</span>
-              <h2 id="crew-first-bucket">{t("No notes yet")}</h2>
-              <p>{t("Notes live in buckets. Create a bucket first, then add notes to it.")}</p>
-              <button className="crew-primary" onClick={() => setDialog({ kind: "bucket" })}>
-                {t("New bucket")}
-              </button>
+            <section
+              className="pc-card p-12 text-center space-y-3 max-w-2xl mx-auto"
+              aria-labelledby="crew-first-bucket"
+            >
+              <div
+                className="mx-auto w-11 h-11 rounded-xl bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] grid place-items-center"
+                aria-hidden="true"
+              >
+                <FileText size={22} />
+              </div>
+              <h2 id="crew-first-bucket" className="text-lg font-semibold m-0">
+                {t("No notes yet")}
+              </h2>
+              <p className="text-sm text-[var(--pc-text-muted)] max-w-md mx-auto m-0">
+                {t(
+                  "Notes live in buckets. Create a bucket first, then add notes to it.",
+                )}
+              </p>
+              <div className="pt-2">
+                <Button
+                  variant="primary"
+                  onClick={() => setDialog({ kind: "bucket" })}
+                >
+                  <Folder size={15} />
+                  {t("New bucket")}
+                </Button>
+              </div>
             </section>
           )}
+
           {showMemory && phone && (
-            <>
+            <div className="space-y-3">
               <ColumnSwitcher
                 className="crew-bucket-switcher"
                 item="bucket"
@@ -2950,7 +3323,8 @@ export default function CrewWorkspace() {
                   }
                   action={
                     bucket || noteText || noteAgentShown ? (
-                      <button
+                      <Button
+                        variant="secondary"
                         onClick={() => {
                           setBucket("");
                           setNoteSearch("");
@@ -2958,24 +3332,31 @@ export default function CrewWorkspace() {
                         }}
                       >
                         {t("Show all notes")}
-                      </button>
+                      </Button>
                     ) : data.buckets.length ? (
-                      <button
-                        className="crew-primary"
+                      <Button
+                        variant="primary"
                         onClick={() => setDialog({ kind: "note" })}
                       >
                         {t("Add your first note")}
-                      </button>
+                      </Button>
                     ) : (
-                      <button onClick={() => setDialog({ kind: "bucket" })}>
+                      <Button
+                        variant="secondary"
+                        onClick={() => setDialog({ kind: "bucket" })}
+                      >
                         {t("New bucket")}
-                      </button>
+                      </Button>
                     )
                   }
                 >
                   {data.buckets.length
-                    ? t("Notes hold decisions, preferences and findings your agents should remember.")
-                    : t("Notes live in buckets. Create a bucket first, then add notes to it.")}
+                    ? t(
+                        "Notes hold decisions, preferences and findings your agents should remember.",
+                      )
+                    : t(
+                        "Notes live in buckets. Create a bucket first, then add notes to it.",
+                      )}
                 </Empty>
               )}
               {notesSheet && (
@@ -2997,18 +3378,27 @@ export default function CrewWorkspace() {
                   onSelect={setBucket}
                 />
               )}
-            </>
+            </div>
           )}
+
           {showMemory && !phone && (
-            <>
-              <div className="crew-section-title crew-section-title-first">
-                <h2>{t("Buckets")}</h2>
-                <Help topic="bucket" />
-                <span>{t("Groups of notes")}</span>
-                <div className="crew-section-tools">
+            <div className="space-y-6">
+              {/* Buckets section */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-semibold m-0">
+                      {t("Buckets")}
+                    </h2>
+                    <Help topic="bucket" />
+                    <span className="text-xs text-[var(--pc-text-muted)]">
+                      {t("Groups of notes")}
+                    </span>
+                  </div>
                   <select
                     aria-label={t("Sort buckets")}
                     value={viewState.bucketSort}
+                    className="pc-select !w-auto h-9 text-sm"
                     onChange={(e) =>
                       setViewState((state) => ({
                         ...state,
@@ -3023,232 +3413,406 @@ export default function CrewWorkspace() {
                     ))}
                   </select>
                 </div>
-              </div>
-              <div className="crew-buckets">
-                {sortedBuckets.map((x) => {
-                  const selected = x.id === bucket;
-                  const count = bucketStats.get(x.id)?.count ?? 0;
-                  return (
-                    // Two sibling buttons: the card filters, Edit opens the bucket.
-                    <div
-                      className={`crew-bucket-card${selected ? " selected" : ""}`}
-                      key={x.id}
-                    >
-                      <button
-                        type="button"
-                        className="crew-bucket-filter"
-                        aria-pressed={selected}
-                        title={markdownExcerpt(val(x, "purpose"), undefined, String).text || undefined}
-                        onClick={() => setBucket(selected ? "" : x.id)}
+
+                <div className="crew-buckets grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
+                  {sortedBuckets.map((x) => {
+                    const selected = x.id === bucket;
+                    const count = bucketStats.get(x.id)?.count ?? 0;
+                    return (
+                      <div
+                        className={`crew-bucket-card relative pc-card p-3.5 transition-colors ${
+                          selected
+                            ? "selected border-[var(--pc-accent)] bg-[var(--pc-accent-soft)]/50"
+                            : "hover:border-[var(--pc-border-strong)] hover:bg-[var(--pc-surface-subtle)]/35"
+                        }`}
+                        key={x.id}
                       >
-                        <span aria-hidden="true">▤</span>
-                        <h2>{val(x, "name")}</h2>
-                        <small>
-                          {t("{name} · responsible agent", { name: name(val(x, "responsible_agent")) })}
-                        </small>
-                        <small className="crew-bucket-count">
-                          {tn(count, "{n} note", "{n} notes")}
-                        </small>
-                      </button>
-                      <button
-                        type="button"
-                        className="crew-bucket-edit"
-                        aria-label={t("Edit bucket {name}", { name: val(x, "name") })}
-                        onClick={() => openItem("bucket", x)}
-                      >
-                        {t("Edit")}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="crew-section-title">
-                <h2>{t("Notes")}</h2>
-                <Help topic="note" />
-                <span>{t("Useful context, with a history")}</span>
-                <div className="crew-section-tools">
-                  <select
-                    aria-label={t("Filter by bucket")}
-                    value={bucket}
-                    onChange={(e) => setBucket(e.target.value)}
-                  >
-                    <option value="">{t("All buckets")}</option>
-                    {data.buckets.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {val(x, "name")}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label={t("Sort notes")}
-                    value={viewState.noteSort}
-                    onChange={(e) =>
-                      setViewState((state) => ({
-                        ...state,
-                        noteSort: e.target.value as NoteSort,
-                      }))
-                    }
-                  >
-                    {noteSorts.map((key) => (
-                      <option key={key} value={key}>
-                        {t(noteSortLabels[key])}
-                      </option>
-                    ))}
-                  </select>
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          title={
+                            markdownExcerpt(val(x, "purpose"), undefined, String)
+                              .text || undefined
+                          }
+                          onClick={() => setBucket(selected ? "" : x.id)}
+                          className="w-full text-left bg-transparent border-0 p-0 cursor-pointer space-y-1.5 after:content-[''] after:absolute after:inset-0 rounded-lg"
+                        >
+                          <div className="flex items-center gap-2 pr-11">
+                            <Folder
+                              size={15}
+                              className="text-[var(--pc-accent)] shrink-0"
+                            />
+                            <h2 className="text-sm font-semibold text-[var(--pc-text)] truncate m-0">
+                              {val(x, "name")}
+                            </h2>
+                          </div>
+                          <small className="block text-xs text-[var(--pc-text-muted)] truncate">
+                            {t("{name} · responsible agent", {
+                              name: name(val(x, "responsible_agent")),
+                            })}
+                          </small>
+                          <small className="block text-xs font-medium text-[var(--pc-accent)] tabular-nums pt-0.5">
+                            {tn(count, "{n} note", "{n} notes")}
+                          </small>
+                        </button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="absolute top-2 right-2 z-10 !px-2 !py-1 text-xs"
+                          aria-label={t("Edit bucket {name}", {
+                            name: val(x, "name"),
+                          })}
+                          onClick={() => openItem("bucket", x)}
+                        >
+                          {t("Edit")}
+                        </Button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
-              <div className="crew-notes">
-                {shownNotes.map((x) => (
-                  <button
-                    className="crew-note-card"
-                    key={x.id}
-                    onClick={() => openItem("note", x)}
-                  >
-                    <span className="crew-eyebrow">
-                      {name(val(x, "bucket"), "buckets")}
+
+              {/* Notes section */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-semibold m-0">
+                      {t("Notes")}
+                    </h2>
+                    <Help topic="note" />
+                    <span className="text-xs text-[var(--pc-text-muted)]">
+                      {t("Useful context, with a history")}
                     </span>
-                    {thumbs[x.id] && (
-                      <CardThumbnail thumb={thumbs[x.id]} token={thumbToken} />
-                    )}
-                    <h3>{val(x, "title")}</h3>
-                    <p><ExcerptContent excerpt={markdownExcerpt(val(x, "body"), 180)} /></p>
-                    <small>
-                      {t("Revision {n}", { n: String(x.revision) })} · {when(x.updated)}
-                    </small>
-                  </button>
-                ))}
-              </div>
-              {!shownNotes.length && (
-                <Empty
-                  title={bucket ? t("No notes in this bucket") : t("No notes yet")}
-                  action={
-                    bucket ? (
-                      <button onClick={() => setBucket("")}>
-                        {t("Show all buckets")}
-                      </button>
-                    ) : data.buckets.length ? (
-                      <button
-                        className="crew-primary"
-                        onClick={() => setDialog({ kind: "note" })}
-                      >
-                        {t("Add your first note")}
-                      </button>
-                    ) : (
-                      <button onClick={() => setDialog({ kind: "bucket" })}>
-                        {t("New bucket")}
-                      </button>
-                    )
-                  }
-                >
-                  {bucket
-                    ? t("Add one with New note, or show the notes in every bucket.")
-                    : data.buckets.length
-                      ? t("Notes hold decisions, preferences and findings your agents should remember.")
-                      : t("Notes live in buckets. Create a bucket first, then add notes to it.")}
-                </Empty>
-              )}
-            </>
-          )}
-          {view === "reviews" && (
-            <>
-              {pending.length > 0 && <div className="crew-review-list">
-                {pending.map((x) => {
-                  const title =
-                    val(
-                      data.tasks.find((t) => t.id === val(x, "task")),
-                      "title",
-                    ) || t("Task draft");
-                  return (
-                    // The whole card opens the review; nothing inside is interactive.
-                    <button
-                      type="button"
-                      className="crew-review-card"
-                      key={x.id}
-                      aria-label={t("Review draft: {title}", { title })}
-                      aria-describedby={`review-preview-${x.id}`}
-                      onClick={() => openReviewCard(x)}
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <select
+                      aria-label={t("Filter by bucket")}
+                      value={bucket}
+                      className="pc-select !w-auto h-9 text-sm"
+                      onChange={(e) => setBucket(e.target.value)}
                     >
-                      <small className="crew-review-date">
-                        {when(x.created)}
-                      </small>
-                      <h2>{title}</h2>
-                      <p
-                        className="crew-review-preview"
-                        id={`review-preview-${x.id}`}
+                      <option value="">{t("All buckets")}</option>
+                      {data.buckets.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {val(x, "name")}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label={t("Sort notes")}
+                      value={viewState.noteSort}
+                      className="pc-select !w-auto h-9 text-sm"
+                      onChange={(e) =>
+                        setViewState((state) => ({
+                          ...state,
+                          noteSort: e.target.value as NoteSort,
+                        }))
+                      }
+                    >
+                      {noteSorts.map((key) => (
+                        <option key={key} value={key}>
+                          {t(noteSortLabels[key])}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {shownNotes.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    {shownNotes.map((x) => (
+                      <button
+                        type="button"
+                        className="crew-note-card pc-card p-4 text-left flex flex-col gap-2 cursor-pointer hover:border-[var(--pc-accent)]/60 transition-colors"
+                        key={x.id}
+                        onClick={() => openItem("note", x)}
                       >
-                        <ExcerptContent excerpt={markdownExcerpt(reviewOptions(x)[0]?.body ?? val(x, "draft"), 600)} />
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>}
+                        <span className="crew-eyebrow pc-chip pc-chip--accent w-fit uppercase tracking-wide">
+                          {name(val(x, "bucket"), "buckets")}
+                        </span>
+                        {thumbs[x.id] && (
+                          <CardThumbnail
+                            thumb={thumbs[x.id]}
+                            token={thumbToken}
+                          />
+                        )}
+                        <h3 className="text-sm font-semibold text-[var(--pc-text)] m-0 line-clamp-2">
+                          {val(x, "title")}
+                        </h3>
+                        <p className="text-xs text-[var(--pc-text-muted)] leading-relaxed m-0 line-clamp-3 flex-1">
+                          <ExcerptContent
+                            excerpt={markdownExcerpt(val(x, "body"), 180)}
+                          />
+                        </p>
+                        <small className="text-[11px] text-[var(--pc-text-muted)] pt-1.5 border-t border-[var(--pc-border)]/70">
+                          {t("Revision {n}", { n: String(x.revision) })} ·{" "}
+                          {when(x.updated)}
+                        </small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {!shownNotes.length && (
+                  <Empty
+                    title={
+                      bucket ? t("No notes in this bucket") : t("No notes yet")
+                    }
+                    action={
+                      bucket ? (
+                        <Button
+                          variant="secondary"
+                          onClick={() => setBucket("")}
+                        >
+                          {t("Show all buckets")}
+                        </Button>
+                      ) : data.buckets.length ? (
+                        <Button
+                          variant="primary"
+                          onClick={() => setDialog({ kind: "note" })}
+                        >
+                          {t("Add your first note")}
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          onClick={() => setDialog({ kind: "bucket" })}
+                        >
+                          {t("New bucket")}
+                        </Button>
+                      )
+                    }
+                  >
+                    {bucket
+                      ? t(
+                          "Add one with New note, or show the notes in every bucket.",
+                        )
+                      : data.buckets.length
+                        ? t(
+                            "Notes hold decisions, preferences and findings your agents should remember.",
+                          )
+                        : t(
+                            "Notes live in buckets. Create a bucket first, then add notes to it.",
+                          )}
+                  </Empty>
+                )}
+              </div>
+            </div>
+          )}
+
+          {view === "reviews" && (
+            <div className="space-y-5">
+              {pending.length > 0 && (
+                <div className="space-y-3">
+                  {pending.map((x) => {
+                    const title =
+                      val(
+                        data.tasks.find((t) => t.id === val(x, "task")),
+                        "title",
+                      ) || t("Task draft");
+                    const preview = markdownExcerpt(
+                      reviewOptions(x)[0]?.body ?? val(x, "draft"),
+                      600,
+                    );
+                    const hasPreview =
+                      preview.blocks.length > 0 || Boolean(preview.text);
+                    return (
+                      <button
+                        type="button"
+                        key={x.id}
+                        aria-label={t("Review draft: {title}", { title })}
+                        aria-describedby={
+                          hasPreview ? `review-preview-${x.id}` : undefined
+                        }
+                        onClick={() => openReviewCard(x)}
+                        className="crew-review-card pc-card w-full p-4 sm:p-5 text-left flex flex-col gap-2 cursor-pointer hover:border-[var(--pc-accent)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--pc-accent)]"
+                      >
+                        <div className="w-full flex items-center justify-between gap-2">
+                          <span className="pc-chip pc-chip--warn">
+                            {t("Needs review")}
+                          </span>
+                          <small className="text-xs text-[var(--pc-text-muted)]">
+                            {when(x.created)}
+                          </small>
+                        </div>
+                        <h2 className="text-base font-semibold leading-snug text-[var(--pc-text)] m-0">
+                          {title}
+                        </h2>
+                        {hasPreview && (
+                          <div
+                            className="w-full space-y-2"
+                            id={`review-preview-${x.id}`}
+                          >
+                            {preview.blocks.length > 0 && (
+                              <div className="crew-tags">
+                                {preview.blocks.map((block) => (
+                                  <span
+                                    className="crew-chip"
+                                    key={block.target}
+                                  >
+                                    {blockName(block)}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {preview.text && (
+                              <p className="text-sm text-[var(--pc-text-muted)] leading-relaxed m-0 line-clamp-3">
+                                {preview.text}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {ready && !pending.length && (
-                <section className="crew-board-empty" aria-labelledby="crew-no-approvals">
-                  <span className="crew-board-empty-icon" aria-hidden="true">{icons.approvals}</span>
-                  <h2 id="crew-no-approvals">{t("Nothing waiting for your review")}</h2>
-                  <p>{t("Drafts sent for approval will appear here.")}</p>
-                  <a className="crew-button-link crew-primary" href={viewHashes.board}>{t("Go to Tasks")}</a>
+                <section
+                  className="pc-card p-12 text-center space-y-3"
+                  aria-labelledby="crew-no-approvals"
+                >
+                  <div
+                    className="mx-auto w-11 h-11 rounded-xl bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] grid place-items-center"
+                    aria-hidden="true"
+                  >
+                    <CheckCircle2 size={22} />
+                  </div>
+                  <h2
+                    id="crew-no-approvals"
+                    className="text-lg font-semibold m-0"
+                  >
+                    {t("Nothing waiting for your review")}
+                  </h2>
+                  <p className="text-sm text-[var(--pc-text-muted)] max-w-md mx-auto m-0">
+                    {t("Drafts sent for approval will appear here.")}
+                  </p>
+                  <div className="pt-2">
+                    <a
+                      className="pc-btn pc-btn--primary"
+                      href={viewHashes.board}
+                    >
+                      {t("Go to Tasks")}
+                    </a>
+                  </div>
                 </section>
               )}
-              {data.reviews.length > pending.length && <details className="crew-history-list">
-                <summary>
-                  {t("Past decisions ({n})", { n: data.reviews.length - pending.length })}
-                </summary>
-                {data.reviews
-                  .filter((x) => val(x, "status") !== "pending")
-                  .map((x) => (
-                    <button key={x.id} onClick={() => openReviewCard(x)}>
-                      <span>
-                        {val(
-                          data.tasks.find((t) => t.id === val(x, "task")),
-                          "title",
-                        ) || t("Task draft")}
-                      </span>
-                      <span>{reviewStatusLabel(val(x, "status"))}</span>
-                    </button>
-                  ))}
-              </details>}
-            </>
+
+              {data.reviews.length > pending.length && (
+                <details className="pc-card p-4 space-y-2">
+                  <summary className="text-sm font-semibold cursor-pointer select-none">
+                    {t("Past decisions ({n})", {
+                      n: data.reviews.length - pending.length,
+                    })}
+                  </summary>
+                  <div className="pt-2 divide-y divide-[var(--pc-border)]">
+                    {data.reviews
+                      .filter((x) => val(x, "status") !== "pending")
+                      .map((x) => {
+                        const st = val(x, "status");
+                        return (
+                          <button
+                            key={x.id}
+                            type="button"
+                            onClick={() => openReviewCard(x)}
+                            className="w-full flex items-center justify-between gap-3 py-2.5 text-left bg-transparent border-0 cursor-pointer hover:text-[var(--pc-accent)] text-sm"
+                          >
+                            <span className="truncate font-medium">
+                              {val(
+                                data.tasks.find((t) => t.id === val(x, "task")),
+                                "title",
+                              ) || t("Task draft")}
+                            </span>
+                            <span
+                              className={`pc-chip ${
+                                st === "approved"
+                                  ? "pc-chip--published"
+                                  : st === "rejected"
+                                    ? "pc-chip--archived"
+                                    : "pc-chip--draft"
+                              }`}
+                            >
+                              {reviewStatusLabel(st)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </details>
+              )}
+            </div>
           )}
+
           {view === "agents" && (
-            <>
+            <div className="space-y-5">
               <div className="crew-callout">
-                {t("Every connected agent can read and write all notes. Each agent's brief says where it should add things.")}
+                {t(
+                  "Every connected agent can read and write all notes. Each agent's brief says where it should add things.",
+                )}
               </div>
+
               {!data.agents.length && !!data.buckets.length && (
                 <Empty
                   title={t("No agents yet")}
                   action={
-                    <button
-                      className="crew-primary"
+                    <Button
+                      variant="primary"
                       onClick={() => setDialog({ kind: "agent" })}
                     >
+                      <Plus size={15} />
                       {t("Add your first agent")}
-                    </button>
+                    </Button>
                   }
                 >
-                  {t("An agent is a role with a brief that tells it what to work on.")}
+                  {t(
+                    "An agent is a role with a brief that tells it what to work on.",
+                  )}
                 </Empty>
               )}
-              <div className="crew-agents">
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {data.agents.map((x) => (
-                  <div className="crew-agent-tile" key={x.id}>
+                  <div
+                    className="crew-agent-tile pc-card p-4 flex flex-col justify-between hover:border-[var(--pc-border-strong)] transition-colors"
+                    key={x.id}
+                  >
                     <button
-                      className="crew-agent-card"
+                      type="button"
                       onClick={() => openItem("agent", x)}
+                      className="crew-agent-card text-left bg-transparent border-0 p-0 cursor-pointer space-y-2 flex-1"
                     >
-                      <span className="crew-avatar">
-                        {agentInitials(val(x, "name"), data.agents)}
-                      </span>
-                      <h2>{val(x, "name")}</h2>
-                      <small className="crew-agent-kind">
-                        {agentKind(x) === "human" ? t("Person") : x.chat_start === "webhook"
-                          ? t("Started automatically · webhook") : t("Started manually · no webhook")}
-                      </small>
-                      {/* A preview: the brief as plain text, one line per
-                          block, clamped to whole lines. */}
-                      <p title={markdownExcerpt(val(x, "brief"), undefined, markdownText).text || undefined}>
-                        <ExcerptContent excerpt={markdownExcerpt(val(x, "brief"), undefined, markdownText)} />
+                      <div className="flex items-center gap-2.5">
+                        <span className="crew-avatar">
+                          {agentInitials(val(x, "name"), data.agents)}
+                        </span>
+                        <div className="min-w-0">
+                          <h2 className="text-sm font-semibold text-[var(--pc-text)] truncate m-0">
+                            {val(x, "name")}
+                          </h2>
+                          <small className="block text-[11px] text-[var(--pc-text-muted)]">
+                            {agentKind(x) === "human"
+                              ? t("Person")
+                              : x.chat_start === "webhook"
+                                ? t("Started automatically · webhook")
+                                : t("Started manually · no webhook")}
+                          </small>
+                        </div>
+                      </div>
+                      <p
+                        className="text-xs text-[var(--pc-text-muted)] leading-relaxed line-clamp-3 m-0"
+                        title={
+                          markdownExcerpt(val(x, "brief"), undefined, markdownText)
+                            .text || undefined
+                        }
+                      >
+                        <ExcerptContent
+                          excerpt={markdownExcerpt(
+                            val(x, "brief"),
+                            undefined,
+                            markdownText,
+                          )}
+                        />
                       </p>
                     </button>
                     {canStartChat(x) && (
@@ -3261,26 +3825,46 @@ export default function CrewWorkspace() {
                   </div>
                 ))}
               </div>
-              <a className="crew-agents-connect crew-button-link crew-primary" href={viewHashes.connect}>
-                {t("Connect these agents to your platform →")}
-              </a>
-            </>
+
+              <div>
+                <a
+                  className="pc-btn pc-btn--primary"
+                  href={viewHashes.connect}
+                  aria-label={t("Connect these agents to your platform →")}
+                >
+                  <span>
+                    {t("Connect these agents to your platform →").replace(/\s*→$/, "")}
+                  </span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </a>
+              </div>
+            </div>
           )}
+
           {view === "archive" && (
-            <>
+            <div className="space-y-4">
               <Archive
                 archived={archived}
                 buckets={data.buckets}
                 busy={busy}
                 restore={(items) => void restoreArchived(items)}
               />
-              <p className="crew-footnote">
-                {t("Archived records remain in history and backups. Permanent deletion is not available.")}
+              <p className="text-xs text-[var(--pc-text-muted)]">
+                {t(
+                  "Archived records remain in history and backups. Permanent deletion is not available.",
+                )}
               </p>
-            </>
+            </div>
           )}
-        </section>
-      </main>
+          </div>
+        </main>
+      </div>
+
+      <BackupsDialog
+        open={backupsOpen}
+        onOpenChange={setBackupsOpen}
+        showWorkspaceCopies={Boolean(serverVersion?.workspaceCopies)}
+      />
       {sessionStart && (
         <SessionToast
           key={`${sessionStart.name}-${sessionStart.state}-${sessionStart.prompt}`}
@@ -3372,10 +3956,10 @@ export default function CrewWorkspace() {
                   ? t("Note")
                   : dialog.row
                     ? {
-                        task: t("Edit task"),
+                        task: t("Task"),
                         note: t("Edit note"),
                         bucket: t("Edit bucket"),
-                        agent: t("Edit agent"),
+                        agent: t("Agent"),
                       }[dialog.kind]
                     : {
                         task: t("New task"),

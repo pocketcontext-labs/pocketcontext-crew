@@ -620,8 +620,8 @@ describe("review links (#/approvals/<id>)", () => {
     expect(dialog.getByText("Approvals", { exact: true })).toBeVisible();
     expect(dialog.getByRole("heading", { name: "Launch post", level: 3 })).toBeVisible();
     expect(dialog.queryByRole("tablist")).toBeNull();
-    for (const name of ["Approve draft", "Request changes"])
-      expect(dialog.getByRole("button", { name })).toBeEnabled();
+    expect(dialog.getByRole("button", { name: "Approve draft" })).toBeEnabled();
+    expect(dialog.getByRole("button", { name: "Request changes" })).toBeDisabled();
     // Reject is a secondary action: last in the More menu, in red (0.32.0).
     expect(dialog.queryByRole("button", { name: "Reject" })).toBeNull();
     const more = dialog.getByRole("button", { name: "More actions" });
@@ -694,11 +694,14 @@ describe("review links (#/approvals/<id>)", () => {
     history.replaceState(null, "", "/#/approvals/review000000001");
     render(<CrewWorkspace />);
     const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByRole("textbox", { name: "Decision note" }), {
+      target: { value: "Please tighten the opening" },
+    });
     fireEvent.click(dialog.getByRole("button", { name: "Request changes" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(crewApi.write).toHaveBeenCalledWith(
       "review.decide",
-      { decision: "changes_requested", note: "" },
+      { decision: "changes_requested", note: "Please tighten the opening" },
       review,
       "",
     );
@@ -2998,7 +3001,7 @@ describe("board agent filter", () => {
       name: "4 tasks on hold, show on the Tasks board",
     });
     expect(tile).toHaveAttribute("href", "#/tasks?hold=on_hold");
-    expect(tile).toHaveTextContent("4Tasks on hold");
+    expect(tile).toHaveTextContent(/Tasks on hold4/);
     fireEvent.click(tile);
     await waitFor(() => expect(filter()).toHaveValue("all"));
     expect(cardTitles()).toHaveLength(4);
@@ -3550,7 +3553,7 @@ describe("project agents and coding sessions", () => {
     history.replaceState(null, "", "/#/agents");
     render(<CrewWorkspace />);
     fireEvent.click((await screen.findByRole("heading", { name: "Network" })).closest("button")!);
-    const profile = within(screen.getByRole("dialog", { name: "Edit agent" }));
+    const profile = within(screen.getByRole("dialog", { name: "Agent" }));
     fireEvent.change(profile.getByLabelText("Name"), { target: { value: "Unsaved name" } });
     fireEvent.click(profile.getByRole("button", { name: "Read session instructions" }));
     let instructions = within(await screen.findByRole("dialog", { name: "Session instructions for Network" }));
@@ -4446,7 +4449,7 @@ describe("links in rendered text (0.29.0)", () => {
     fireEvent.click(link);
     expect(confirm).toHaveBeenCalled();
     await waitFor(() => expect(location.hash).toBe("#/tasks/launch-post-task00000000001"));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Edit task");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Task");
   });
   it("walks Related links back and forward like links in text (0.30.1)", async () => {
     fixtures.tasks = [{ ...linkedTask, links: [linkedNote.id] }];
@@ -4533,7 +4536,7 @@ describe("links in rendered text (0.29.0)", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Edit bucket");
     expect(dialog.getByDisplayValue("NETWORK")).toBeInTheDocument();
     navigate("#/agents/network-agent0000000001");
-    await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("Edit agent"));
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("Agent"));
     dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByDisplayValue("Network")).toBeInTheDocument();
     cleanup();

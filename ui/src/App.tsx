@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Login, { readEmailLoginLink } from "./Login";
+import Brand from "./Brand";
 import { api, pb, sessionGeneration } from "./api";
 import CrewWorkspace from "./CrewWorkspace";
 import {
@@ -11,25 +12,34 @@ import {
 } from "./itemLink";
 import UploadPage from "./UploadPage";
 import { t, useLanguage } from "./i18n";
+import { useColorScheme } from "./theme";
+import { Button } from "./components/ui/primitives";
+import { AppToastRegion } from "./components/ui/toast";
 
 const currentSigninHash = () =>
   isSigninHash(location.hash) ? location.hash : "";
 
 function SigninStatus({ onRetry }: { onRetry?: () => void }) {
   return (
-    <main className="login-shell">
-      <section className="login-card">
+    <main className="min-h-dvh grid place-items-center p-6 bg-[var(--pc-bg)] text-[var(--pc-text)]">
+      <section className="pc-card w-full max-w-[410px] p-7 space-y-4">
+        <Brand />
         {onRetry ? (
           <>
-            <p role="alert" className="login-error">
+            <p
+              role="alert"
+              className="text-sm rounded-lg px-3 py-2 bg-[var(--pc-danger-soft)] text-[var(--pc-danger)]"
+            >
               {t("Unable to check your sign-in. Please try again.")}
             </p>
-            <button className="primary-button" onClick={onRetry}>
+            <Button variant="primary" className="w-full" onClick={onRetry}>
               {t("Try again")}
-            </button>
+            </Button>
           </>
         ) : (
-          <p role="status">{t("Returning to the connection request…")}</p>
+          <p role="status" className="text-sm text-[var(--pc-text-muted)]">
+            {t("Returning to the connection request…")}
+          </p>
         )}
       </section>
     </main>
@@ -42,8 +52,8 @@ function SigninStatus({ onRetry }: { onRetry?: () => void }) {
  * token is never stored. Every other address goes through Reader.
  */
 export default function App() {
-  // The whole reader re-renders in a newly chosen language (0.36.0).
   useLanguage();
+  useColorScheme();
   const [upload, setUpload] = useState(() =>
     uploadTokenFromHash(location.hash),
   );
@@ -52,7 +62,9 @@ export default function App() {
     window.addEventListener("hashchange", receive);
     return () => window.removeEventListener("hashchange", receive);
   }, []);
-  if (upload !== null) return <UploadPage key={upload} token={upload} />;
+  if (upload !== null) {
+    return <UploadPage key={upload} token={upload} />;
+  }
   return <Reader />;
 }
 
@@ -90,9 +102,6 @@ function Reader() {
       }),
     [],
   );
-  // Sessions roll (0.30.0): opening the reader, or coming back to it, renews
-  // the sign-in, so an installed home-screen app rarely asks again. Renewals
-  // are throttled; a rejected token signs out, as any other request would.
   useEffect(() => {
     if (!authenticated || emailLink || oauthTarget) return;
     const renew = () => {
@@ -103,15 +112,11 @@ function Reader() {
     document.addEventListener("visibilitychange", renew);
     return () => document.removeEventListener("visibilitychange", renew);
   }, [authenticated, emailLink, oauthTarget]);
-  // An unusable return target is ignored, never followed.
   useEffect(() => {
     if (!signinHash || oauthTarget) return;
     history.replaceState(null, "", location.pathname + location.search + "#/");
     setSigninHash("");
   }, [signinHash, oauthTarget]);
-  // The local token only looks valid until the server agrees. Without this check
-  // a rejected token would bounce between consent and this route. Rejection
-  // clears the session, which renders the login form below.
   useEffect(() => {
     if (!oauthTarget || !authenticated || emailLink) return;
     let active = true;
@@ -155,5 +160,12 @@ function Reader() {
         }
       />
     );
-  return authenticated ? <CrewWorkspace key={session} /> : <Login />;
+  return authenticated ? (
+    <>
+      <CrewWorkspace key={session} />
+      <AppToastRegion />
+    </>
+  ) : (
+    <Login />
+  );
 }

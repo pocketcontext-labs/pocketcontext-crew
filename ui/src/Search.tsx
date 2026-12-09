@@ -9,6 +9,7 @@ import {
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { Search as SearchIcon, X } from "lucide-react";
 import { statuses, val, type Row } from "./crewApi";
 import { t } from "./i18n";
 import { markdownExcerpt } from "./markdownText";
@@ -29,8 +30,8 @@ import {
   type SearchResult,
   searchCrew,
 } from "./searchApi";
+import { Button } from "./components/ui/primitives";
 
-/** Seam for tests: components call the server only through this object. */
 export const searchApi: {
   search: (
     request: SearchRequest,
@@ -45,25 +46,40 @@ const pageSize = 20;
 
 type SourceForHit = (hit: SearchHit) => Row | undefined;
 
-/** FTS highlights a short fragment, which can start inside a reviewer note or
- * in the middle of a directive. Interpret the complete matching source field.
- * Other hits keep their original, highlighted server snippets. */
-function SearchExcerpt({ hit, sourceForHit }: { hit: SearchHit; sourceForHit: SourceForHit }) {
+function SearchExcerpt({
+  hit,
+  sourceForHit,
+}: {
+  hit: SearchHit;
+  sourceForHit: SourceForHit;
+}) {
   const source = sourceForHit(hit);
   if (!source || source.revision !== hit.revision) return null;
   const parts = parseExcerpt(hit.excerpt);
-  const fragment = parts.map((part) => part.text).join("").replace(/^…|…$/g, "");
+  const fragment = parts
+    .map((part) => part.text)
+    .join("")
+    .replace(/^…|…$/g, "");
   const fields = hit.collection === "tasks" ? ["description", "draft"] : ["body"];
   for (const field of fields) {
     const body = val(source, field);
     if (!body.includes(":::") || !body.includes(fragment)) continue;
     const excerpt = markdownExcerpt(body, 240);
     if (excerpt.structured)
-      return <span className="crew-excerpt"><ExcerptContent excerpt={excerpt} /></span>;
+      return (
+        <span className="crew-excerpt flex flex-col gap-1.5 mt-1 text-xs leading-relaxed text-[var(--pc-text-muted)]">
+          {excerpt.blocks.length > 0 && (
+            <ExcerptContent excerpt={{ ...excerpt, text: "" }} />
+          )}
+          {excerpt.text && (
+            <span className="line-clamp-2">{excerpt.text}</span>
+          )}
+        </span>
+      );
   }
   if (!parts.length) return null;
   return (
-    <span className="crew-excerpt">
+    <span className="crew-excerpt block text-xs leading-relaxed text-[var(--pc-text-muted)] line-clamp-2 mt-0.5">
       {parts.map((part, index) =>
         part.mark ? <mark key={index}>{part.text}</mark> : part.text,
       )}
@@ -71,13 +87,11 @@ function SearchExcerpt({ hit, sourceForHit }: { hit: SearchHit; sourceForHit: So
   );
 }
 
-// The English status names, translated here (catalog: pages.ts).
 const statusLabel = (status?: string) => {
   const label = statuses.find(([key]) => key === status)?.[1];
   return label ? t(label) : t("Task");
 };
 
-/** The note's bucket or the task's status, as one short line. */
 export function hitMeta(hit: SearchHit): string {
   if (hit.collection === "notes") return hit.bucket_name || t("Note");
   return [statusLabel(hit.status), hit.assigned_agent_name]
@@ -85,7 +99,6 @@ export function hitMeta(hit: SearchHit): string {
     .join(" · ");
 }
 
-/** True when keys typed here are text, so "/" and Cmd/Ctrl+K stay with the field. */
 function typingIn(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
@@ -131,9 +144,7 @@ export function GlobalSearch({
   sourceForHit: SourceForHit;
   agents: Row[];
   buckets: Row[];
-  /** The query of the Search page while it is shown, to prefill the field. */
   pageText: string | null;
-  /** A dialog is open: shortcuts do nothing. */
   disabled: boolean;
   onOpenHit: (hit: SearchHit) => void;
   onOpenAgent: (row: Row) => void;
@@ -145,7 +156,6 @@ export function GlobalSearch({
   const toggleRef = useRef<HTMLButtonElement>(null);
   const [text, setText] = useState(pageText ?? "");
   const [open, setOpen] = useState(false);
-  // Phones show only an icon until the field is opened.
   const [expanded, setExpanded] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
   const [active, setActive] = useState(-1);
@@ -163,8 +173,6 @@ export function GlobalSearch({
     }
   }, [pageText]);
 
-  // Debounced live results. Every change invalidates the previous request, so
-  // an older response can never replace a newer one.
   useEffect(() => {
     const mine = ++ticket.current;
     if (!open || queryProblem(text)) {
@@ -203,8 +211,6 @@ export function GlobalSearch({
     inputRef.current?.select();
   }, [focusTick]);
 
-  // A layout effect: once a dialog is shown, no key can reach a listener that
-  // still thinks the page is free.
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (disabled || e.defaultPrevented || e.altKey) return;
@@ -274,7 +280,6 @@ export function GlobalSearch({
     document
       .getElementById(optionId(active))
       ?.scrollIntoView?.({ block: "nearest" });
-    // optionId depends only on id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
@@ -318,7 +323,6 @@ export function GlobalSearch({
       if (showPopup && active >= 0 && options[active]) choose(options[active]);
       else if (!problem) seeAll();
     } else if (e.key === "Escape") {
-      // Also stops the browser clearing a search field.
       e.preventDefault();
       if (showPopup) close();
       else if (expanded) {
@@ -346,17 +350,21 @@ export function GlobalSearch({
               q: text.trim(),
             })
           : "";
+
   let index = -1;
   const renderOption = (option: Option) => {
     index += 1;
     const mine = index;
+    const isActive = mine === active;
     const props = {
       id: optionId(mine),
       role: "option" as const,
-      "aria-selected": mine === active,
-      className:
-        mine === active ? "crew-search-option active" : "crew-search-option",
-      // Keep focus in the field; the click chooses.
+      "aria-selected": isActive,
+      className: `px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+        isActive
+          ? "bg-[var(--pc-accent-soft)] text-[var(--pc-accent)]"
+          : "hover:bg-[var(--pc-surface-subtle)] text-[var(--pc-text)]"
+      }`,
       onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault(),
       onClick: () => choose(option),
       onMouseMove: () => {
@@ -365,25 +373,40 @@ export function GlobalSearch({
     };
     if (option.kind === "all")
       return (
-        <div key={option.key} {...props} className={`${props.className} all`}>
-          {t("See all results for “{q}”", { q: text.trim() })}
+        <div
+          key={option.key}
+          className="border-t border-[var(--pc-border)] mt-1 pt-1"
+        >
+          <div
+            {...props}
+            className={`${props.className} text-xs font-semibold`}
+          >
+            {t("See all results for “{q}”", { q: text.trim() })}
+          </div>
         </div>
       );
     if ("row" in option)
       return (
         <div key={option.key} {...props}>
-          <strong>{val(option.row, "name")}</strong>
-          <small>
+          <strong className="block text-sm font-medium truncate">
+            {val(option.row, "name")}
+          </strong>
+          <small className="block text-xs text-[var(--pc-text-muted)] truncate">
             {option.kind === "agent"
               ? t("Agent")
-              : markdownExcerpt(val(option.row, "purpose"), undefined, String).text || t("Bucket")}
+              : markdownExcerpt(val(option.row, "purpose"), undefined, String)
+                  .text || t("Bucket")}
           </small>
         </div>
       );
     return (
       <div key={option.key} {...props}>
-        <strong>{option.hit.title || t("Untitled")}</strong>
-        <small>{hitMeta(option.hit)}</small>
+        <strong className="block text-sm font-medium truncate">
+          {option.hit.title || t("Untitled")}
+        </strong>
+        <small className="block text-xs text-[var(--pc-text-muted)]">
+          {hitMeta(option.hit)}
+        </small>
         <SearchExcerpt hit={option.hit} sourceForHit={sourceForHit} />
       </div>
     );
@@ -391,15 +414,14 @@ export function GlobalSearch({
 
   return (
     <div
-      className={
-        expanded ? "crew-global-search expanded" : "crew-global-search"
-      }
+      className={`relative crew-global-search${expanded ? " expanded" : ""}`}
       onBlur={onBlur}
     >
+      {/* Mobile icon toggle */}
       <button
         ref={toggleRef}
         type="button"
-        className="crew-search-toggle"
+        className="md:hidden pc-btn pc-btn--ghost pc-btn--icon"
         aria-label={t("Search")}
         title={t("Search")}
         aria-expanded={expanded}
@@ -408,74 +430,129 @@ export function GlobalSearch({
           setFocusTick((tick) => tick + 1);
         }}
       >
-        <span aria-hidden="true">⌕</span>
+        <SearchIcon size={16} />
       </button>
-      <div className="crew-global-field">
-        <span aria-hidden="true">⌕</span>
-        <input
-          ref={inputRef}
-          type="search"
-          role="combobox"
-          aria-label={t("Search Crew")}
-          aria-autocomplete="list"
-          aria-expanded={showPopup}
-          aria-controls={listId}
-          aria-activedescendant={
-            showPopup && active >= 0 ? optionId(active) : undefined
-          }
-          aria-keyshortcuts="/ Control+K Meta+K"
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          placeholder={t("Search tasks, notes, agents…")}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setOpen(true);
-          }}
-          onKeyDown={onKeyDown}
-        />
-        <kbd aria-hidden="true">/</kbd>
-        <button
-          type="button"
-          className="crew-search-close"
-          aria-label={t("Close search")}
+
+      {/* Mobile backdrop when expanded */}
+      {expanded && (
+        <div
+          className="md:hidden fixed inset-0 z-40 bg-black/25"
+          aria-hidden="true"
           onClick={() => {
             close();
             setExpanded(false);
-            toggleRef.current?.focus();
           }}
-        >
-          ×
-        </button>
-      </div>
-      <div className="crew-search-popup" hidden={!showPopup}>
-        <p role="status" className="crew-search-status" hidden={!status}>
-          {showPopup ? status : ""}
-        </p>
-        <div id={listId} role="listbox" aria-label={t("Search results")}>
-          {showPopup &&
-            groups.map(
-              (group) =>
-                group.options.length > 0 && (
-                  <div
-                    key={group.label}
-                    role="group"
-                    aria-labelledby={`${id}-${group.label}`}
-                  >
-                    <div
-                      id={`${id}-${group.label}`}
-                      role="presentation"
-                      className="crew-search-group"
-                    >
-                      {/* English labels, translated here (catalog: pages.ts). */}
-                      {t(group.label)}
-                    </div>
-                    {group.options.map(renderOption)}
-                  </div>
-                ),
-            )}
-          {showPopup && !problem && renderOption(options[options.length - 1])}
+        />
+      )}
+
+      {/* Search field + results popup (always shown on md+, full-width overlay when expanded on mobile) */}
+      <div
+        className={
+          expanded
+            ? "fixed md:static inset-x-0 top-0 z-50 md:z-auto p-2.5 md:p-0 bg-[var(--pc-surface)] md:bg-transparent border-b border-[var(--pc-border)] md:border-0"
+            : "hidden md:block relative w-full"
+        }
+      >
+        <div className="crew-global-field relative flex items-center w-full">
+          <SearchIcon
+            size={14}
+            className="absolute left-3 text-[var(--pc-text-muted)] pointer-events-none"
+          />
+          <input
+            ref={inputRef}
+            type="search"
+            role="combobox"
+            aria-label={t("Search Crew")}
+            aria-autocomplete="list"
+            aria-expanded={showPopup}
+            aria-controls={listId}
+            aria-activedescendant={
+              showPopup && active >= 0 ? optionId(active) : undefined
+            }
+            aria-keyshortcuts="/ Control+K Meta+K"
+            autoComplete="off"
+            spellCheck={false}
+            enterKeyHint="search"
+            placeholder={t("Search tasks, notes, agents…")}
+            value={text}
+            className="crew-search-input pc-input pl-8 pr-9 !py-1.5 text-base md:text-sm"
+            onChange={(e) => {
+              setText(e.target.value);
+              setOpen(true);
+            }}
+            onKeyDown={onKeyDown}
+          />
+          {!text && (
+            <kbd
+              aria-hidden="true"
+              className="hidden md:inline-block absolute right-2.5 px-1.5 py-0.5 text-[10px] font-mono rounded border border-[var(--pc-border)] bg-[var(--pc-surface-subtle)] text-[var(--pc-text-muted)] pointer-events-none"
+            >
+              /
+            </kbd>
+          )}
+          {text && !expanded && (
+            <button
+              type="button"
+              className="hidden md:inline-flex items-center justify-center absolute right-1.5 w-6 h-6 rounded-md border-0 bg-transparent text-[var(--pc-text-muted)] hover:text-[var(--pc-text)] hover:bg-[var(--pc-surface-subtle)] cursor-pointer"
+              aria-label={t("Clear search")}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setText("");
+                close();
+                inputRef.current?.focus();
+              }}
+            >
+              <X size={14} />
+            </button>
+          )}
+          {expanded && (
+            <button
+              type="button"
+              className="md:hidden absolute right-1.5 pc-btn pc-btn--ghost pc-btn--icon"
+              aria-label={t("Close search")}
+              onClick={() => {
+                close();
+                setExpanded(false);
+                toggleRef.current?.focus();
+              }}
+            >
+              <X size={15} />
+            </button>
+          )}
+
+          <div className="crew-search-popup" hidden={!showPopup}>
+            <p
+              role="status"
+              className="text-xs text-[var(--pc-text-muted)] px-3 py-2 m-0"
+              hidden={!status}
+            >
+              {showPopup ? status : ""}
+            </p>
+            <div id={listId} role="listbox" aria-label={t("Search results")}>
+              {showPopup &&
+                groups.map(
+                  (group) =>
+                    group.options.length > 0 && (
+                      <div
+                        key={group.label}
+                        role="group"
+                        aria-labelledby={`${id}-${group.label}`}
+                        className="py-1"
+                      >
+                        <div
+                          id={`${id}-${group.label}`}
+                          role="presentation"
+                          className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--pc-text-muted)]"
+                        >
+                          {t(group.label)}
+                        </div>
+                        {group.options.map(renderOption)}
+                      </div>
+                    ),
+                )}
+              {showPopup && !problem && renderOption(options[options.length - 1])}
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -503,7 +580,6 @@ const idle: Paged = {
   loadingMore: false,
 };
 
-/** Continuation of a page, or null when there is none the server will accept. */
 function nextOf(result: SearchResult, offset: number) {
   const next =
     result.hasMore && result.nextOffset !== null && result.nextOffset > offset
@@ -515,10 +591,6 @@ function nextOf(result: SearchResult, offset: number) {
   };
 }
 
-/**
- * All matches, page by page. Pages after the first carry the first page's
- * generation; a 409 means the content changed, so the list starts again.
- */
 export function usePagedSearch(
   text: string | null,
   archived: boolean,
@@ -633,17 +705,27 @@ function ResultList({
   onOpenHit: (hit: SearchHit, archived: boolean) => void;
 }) {
   const { state, more, retry } = paged;
-  if (state.status === "loading") return <p role="status">{t("Searching…")}</p>;
+  if (state.status === "loading")
+    return (
+      <p role="status" className="text-sm text-[var(--pc-text-muted)]">
+        {t("Searching…")}
+      </p>
+    );
   if (state.status === "error")
     return (
-      <div className="crew-alert" role="alert">
-        {failureText(state.failure ?? "failed")}{" "}
-        <button onClick={retry}>{t("Try again")}</button>
+      <div
+        className="crew-alert flex items-center justify-between gap-2 flex-wrap"
+        role="alert"
+      >
+        <span>{failureText(state.failure ?? "failed")}</span>
+        <Button variant="secondary" size="sm" onClick={retry}>
+          {t("Try again")}
+        </Button>
       </div>
     );
   if (state.status !== "ready") return null;
   return (
-    <>
+    <div className="space-y-3">
       {state.restarted && (
         <p className="crew-notice" role="status">
           {t(
@@ -652,24 +734,34 @@ function ResultList({
         </p>
       )}
       {!state.items.length ? (
-        <p className="crew-search-none">
+        <p className="text-sm text-[var(--pc-text-muted)]">
           {archived
             ? t("No archived tasks or notes match.")
             : t("No tasks or notes match. Try fewer or different words.")}
         </p>
       ) : (
-        <ol className="crew-search-results" aria-label={label}>
+        <ol
+          className="pc-card divide-y divide-[var(--pc-border)] m-0 p-0 list-none overflow-hidden"
+          aria-label={label}
+        >
           {state.items.map((hit) => (
             <li key={hit.id}>
               <button
-                className="crew-search-result"
+                type="button"
                 onClick={() => onOpenHit(hit, archived)}
+                className="w-full px-4 py-3.5 text-left bg-transparent border-0 cursor-pointer hover:bg-[var(--pc-surface-subtle)]/60 transition-colors flex flex-col gap-1"
               >
-                <span className="crew-search-kind">
-                  {hit.collection === "tasks" ? t("Task") : t("Note")}
-                </span>
-                <strong>{hit.title || t("Untitled")}</strong>
-                <small>{hitMeta(hit)}</small>
+                <div className="flex items-center gap-2 min-w-0 w-full">
+                  <span className="pc-chip pc-chip--draft shrink-0">
+                    {hit.collection === "tasks" ? t("Task") : t("Note")}
+                  </span>
+                  <strong className="text-sm font-semibold text-[var(--pc-text)] truncate min-w-0">
+                    {hit.title || t("Untitled")}
+                  </strong>
+                </div>
+                <small className="block text-xs text-[var(--pc-text-muted)]">
+                  {hitMeta(hit)}
+                </small>
                 <SearchExcerpt hit={hit} sourceForHit={sourceForHit} />
               </button>
             </li>
@@ -682,24 +774,23 @@ function ResultList({
         </div>
       )}
       {state.next !== null && (
-        <button
-          className="crew-search-more"
+        <Button
+          variant="secondary"
           disabled={state.loadingMore}
           onClick={more}
         >
           {state.loadingMore ? t("Loading more…") : t("Show more results")}
-        </button>
+        </Button>
       )}
       {state.capped && (
-        <p className="crew-footnote">
+        <p className="text-xs text-[var(--pc-text-muted)]">
           {t("That's as far as search goes. Add words to narrow it down.")}
         </p>
       )}
-    </>
+    </div>
   );
 }
 
-/** "Results for {q}" with the query in <strong>, wherever the language puts it. */
 function fillStrong(text: string, query: string) {
   const at = text.indexOf("{q}");
   if (at < 0) return text;
@@ -712,7 +803,6 @@ function fillStrong(text: string, query: string) {
   );
 }
 
-/** One record the Search page shows, in page order (0.31.0). */
 export type SearchEntry = {
   kind: "task" | "note" | "agent" | "bucket";
   id: string;
@@ -731,7 +821,6 @@ export function SearchPage({
   onResults,
 }: {
   sourceForHit: SourceForHit;
-  /** The address's query; null when the address is not a valid search. */
   text: string | null;
   agents: Row[];
   buckets: Row[];
@@ -739,7 +828,6 @@ export function SearchPage({
   onOpenHit: (hit: SearchHit, archived: boolean) => void;
   onOpenAgent: (row: Row) => void;
   onOpenBucket: (row: Row) => void;
-  /** The records shown, in order, so a dialog opened here steps through them. */
   onResults?: (entries: SearchEntry[]) => void;
 }) {
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -778,10 +866,11 @@ export function SearchPage({
     onResults?.(JSON.parse(shownKey) as SearchEntry[]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownKey]);
+
   if (problem)
     return (
-      <div className="crew-search-page">
-        <p className="crew-search-prompt">
+      <div className="pc-card p-8 text-center">
+        <p className="text-sm text-[var(--pc-text-muted)] m-0">
           {text === null
             ? t(
                 "This search address isn't complete. Type what you're looking for in the search box at the top.",
@@ -794,56 +883,83 @@ export function SearchPage({
         </p>
       </div>
     );
+
   const query = text ?? "";
   const agentMatches = matchNames(agents, query);
   const bucketMatches = matchNames(buckets, query);
+
   return (
-    <div className="crew-search-page">
-      <div className="crew-search-summary">
-        <p>
+    <div className="space-y-6">
+      <div className="pc-card p-4 flex items-center justify-between gap-3 flex-wrap">
+        <p className="text-sm m-0">
           {fillStrong(t("Results for {q}"), `“${query.trim()}”`)}
         </p>
-        <label>
+        <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
           <input
             type="checkbox"
             checked={includeArchived}
+            className="accent-[var(--pc-accent)] w-4 h-4"
             onChange={(e) => setIncludeArchived(e.target.checked)}
           />
           {t("Include archived")}
         </label>
       </div>
+
       {agentMatches.length > 0 && (
-        <section aria-labelledby="search-agents">
-          <h2 id="search-agents">{t("Agents")}</h2>
-          <ul className="crew-search-names">
+        <section className="space-y-2.5" aria-labelledby="search-agents">
+          <h2 id="search-agents" className="text-base font-semibold m-0">
+            {t("Agents")}
+          </h2>
+          <ul className="pc-card divide-y divide-[var(--pc-border)] m-0 p-0 list-none overflow-hidden">
             {agentMatches.map((row) => (
               <li key={row.id}>
-                <button onClick={() => onOpenAgent(row)}>
-                  <strong>{val(row, "name")}</strong>
-                  <small>{t("Agent")}</small>
+                <button
+                  type="button"
+                  onClick={() => onOpenAgent(row)}
+                  className="w-full px-4 py-3 text-left bg-transparent border-0 cursor-pointer hover:bg-[var(--pc-surface-subtle)]/60 flex items-center justify-between gap-2"
+                >
+                  <strong className="text-sm font-medium">
+                    {val(row, "name")}
+                  </strong>
+                  <span className="pc-chip pc-chip--draft">{t("Agent")}</span>
                 </button>
               </li>
             ))}
           </ul>
         </section>
       )}
+
       {bucketMatches.length > 0 && (
-        <section aria-labelledby="search-buckets">
-          <h2 id="search-buckets">{t("Buckets")}</h2>
-          <ul className="crew-search-names">
+        <section className="space-y-2.5" aria-labelledby="search-buckets">
+          <h2 id="search-buckets" className="text-base font-semibold m-0">
+            {t("Buckets")}
+          </h2>
+          <ul className="pc-card divide-y divide-[var(--pc-border)] m-0 p-0 list-none overflow-hidden">
             {bucketMatches.map((row) => (
               <li key={row.id}>
-                <button onClick={() => onOpenBucket(row)}>
-                  <strong>{val(row, "name")}</strong>
-                  <small>{markdownExcerpt(val(row, "purpose"), undefined, String).text || t("Bucket")}</small>
+                <button
+                  type="button"
+                  onClick={() => onOpenBucket(row)}
+                  className="w-full px-4 py-3 text-left bg-transparent border-0 cursor-pointer hover:bg-[var(--pc-surface-subtle)]/60 block"
+                >
+                  <strong className="block text-sm font-medium">
+                    {val(row, "name")}
+                  </strong>
+                  <small className="text-xs text-[var(--pc-text-muted)]">
+                    {markdownExcerpt(val(row, "purpose"), undefined, String)
+                      .text || t("Bucket")}
+                  </small>
                 </button>
               </li>
             ))}
           </ul>
         </section>
       )}
-      <section aria-labelledby="search-items">
-        <h2 id="search-items">{t("Tasks and notes")}</h2>
+
+      <section className="space-y-2.5" aria-labelledby="search-items">
+        <h2 id="search-items" className="text-base font-semibold m-0">
+          {t("Tasks and notes")}
+        </h2>
         <ResultList
           sourceForHit={sourceForHit}
           label={t("Tasks and notes")}
@@ -852,11 +968,14 @@ export function SearchPage({
           onOpenHit={onOpenHit}
         />
       </section>
+
       {includeArchived && (
-        <section aria-labelledby="search-archived">
-          <h2 id="search-archived">{t("Archived tasks and notes")}</h2>
+        <section className="space-y-2.5" aria-labelledby="search-archived">
+          <h2 id="search-archived" className="text-base font-semibold m-0">
+            {t("Archived tasks and notes")}
+          </h2>
           <ResultList
-          sourceForHit={sourceForHit}
+            sourceForHit={sourceForHit}
             label={t("Archived tasks and notes")}
             archived
             paged={old}
