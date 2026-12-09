@@ -83,6 +83,12 @@ function rememberDropReturn() {
   }
 }
 
+export function hasDropCallbackHash(hash = location.hash): boolean {
+  if (!hash || hash.startsWith("#/")) return false;
+  const query = new URLSearchParams(hash.slice(1));
+  return Boolean(query.get("code") && query.get("state"));
+}
+
 export function takeDropReturn(): string {
   try {
     const saved = sessionStorage.getItem(dropReturnKey);
@@ -111,20 +117,32 @@ export default function Login({
 }) {
   const [mode, setMode] = useState<AuthMode | null>(null);
   const [dropSignIn, setDropSignIn] = useState(false);
+  const [completingDrop, setCompletingDrop] = useState(() =>
+    hasDropCallbackHash(),
+  );
   const completedDropReturn = useRef(false);
   useEffect(() => {
     if (!dropSignIn || completedDropReturn.current) return;
+    if (!hasDropCallbackHash()) {
+      setCompletingDrop(false);
+      return;
+    }
     const query = new URLSearchParams(location.hash.slice(1));
     const code = query.get("code");
     const state = query.get("state");
-    if (!code || !state) return;
+    if (!code || !state) {
+      setCompletingDrop(false);
+      return;
+    }
     completedDropReturn.current = true;
+    setCompletingDrop(true);
     history.replaceState(
       null,
       "",
       location.pathname + location.search + takeDropReturn(),
     );
     void api.loginWithDrop(code, state).catch(() => {
+      setCompletingDrop(false);
       setError("Could not sign in with Drop. Try again or use the email code.");
     });
   }, [dropSignIn]);
@@ -145,13 +163,16 @@ export default function Login({
     setError("");
     api
       .loginMode((enabled) => {
-        if (active) setDropSignIn(enabled);
+        if (!active) return;
+        setDropSignIn(enabled);
+        if (!enabled) setCompletingDrop(false);
       })
       .then((value) => {
         if (active) setMode(value);
       })
       .catch((err) => {
         if (!active) return;
+        setCompletingDrop(false);
         if (
           err?.status === 401 &&
           import.meta.env.DEV &&
@@ -265,6 +286,25 @@ export default function Login({
       setLink(undefined);
       onEmailComplete?.();
     });
+
+  if (completingDrop) {
+    return (
+      <main className="min-h-dvh grid place-items-center p-6 bg-[var(--pc-bg)] text-[var(--pc-text)]">
+        <section
+          className="pc-card w-full max-w-[410px] p-7 space-y-5"
+          aria-labelledby="sign-in-title"
+        >
+          <Brand />
+          <h1 id="sign-in-title" className="sr-only">
+            {t("Log in to Crew")}
+          </h1>
+          <p role="status" className="text-sm text-[var(--pc-text-muted)]">
+            {t("Signing in with Drop…")}
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-dvh grid place-items-center p-6 bg-[var(--pc-bg)] text-[var(--pc-text)]">

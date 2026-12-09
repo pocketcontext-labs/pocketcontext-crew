@@ -189,6 +189,7 @@ const de: Record<string, string> = {
   Password: "Passwort",
   "Sign in": "Anmelden",
   "Sign in with Drop": "Mit Drop anmelden",
+  "Signing in with Drop…": "Anmeldung mit Drop…",
   "Or sign in by email": "Oder per E-Mail anmelden",
   "Use the password you chose with {init}, or run {open} to sign in with a single-use link.":
     "Nutze das Passwort, das du bei {init} gewählt hast, oder führe {open} aus, um dich mit einem Einmal-Link anzumelden.",
