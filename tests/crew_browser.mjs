@@ -57,16 +57,13 @@ const headerOneRow=async where=>{
 const go=async name=>{
  const nav=page.locator('aside.crew-sidebar').getByRole('navigation',{name:'Workspace'});
  const link=nav.getByRole('link',{name:new RegExp('^'+name+'(,|$|\\s|\\d)')}).first();
- if(await link.isVisible()){await link.click();return;}
  const openMenu=page.getByRole('button',{name:'Open menu',exact:true});
- if(await openMenu.isVisible()){
-  await openMenu.click();
-  const drawer=page.locator('div.fixed aside').last();
-  await drawer.getByRole('link',{name:new RegExp('^'+name+'(,|$|\\s|\\d)')}).first().click();
-  await drawer.waitFor({state:'hidden'});
-  return;
- }
- await page.getByRole('link',{name:new RegExp('^'+name+'(,|$|\\s|\\d)')}).first().click();
+ await Promise.race([link.waitFor({state:'visible'}),openMenu.waitFor({state:'visible'})]);
+ if(await link.isVisible()){await link.click();return;}
+ await openMenu.click();
+ const drawer=page.locator('div.fixed aside').last();
+ await drawer.getByRole('link',{name:new RegExp('^'+name+'(,|$|\\s|\\d)')}).first().click();
+ await drawer.waitFor({state:'hidden'});
 };
 // The page shown: its one h1 (the sidebar page heading, or the phone top bar title).
 const onPage=name=>page.getByRole('heading',{level:1,name,exact:true}).waitFor();
