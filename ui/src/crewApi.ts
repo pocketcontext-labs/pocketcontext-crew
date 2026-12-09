@@ -59,6 +59,49 @@ export type SessionChange =
   | { restore_revision: number }
   | { restore_default: true };
 export type ConnectedApp = { id: string; name: string; created: number };
+
+function retryDelayMs(error: unknown, attempt: number): number {
+  const raw =
+    error &&
+    typeof error === "object" &&
+    "response" in error &&
+    (error as { response?: { headers?: { get?: (name: string) => string | null } } }).response?.headers?.get?.("Retry-After");
+  if (raw) {
+    const seconds = Number(raw);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(3000, Math.max(250, Math.round(seconds * 1000)));
+    }
+  }
+  return Math.min(3000, 350 * 2 ** attempt);
+}
+
+function transientStatus(error: unknown): number | null {
+  if (!error || typeof error !== "object") return null;
+  const status = (error as { status?: unknown }).status;
+  return typeof status === "number" ? status : null;
+}
+
+async function sendWithRetry<T>(
+  path: string,
+  options: Record<string, unknown>,
+  allow502: boolean,
+): Promise<T> {
+  const maxRetries = 3;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await pb.send<T>(path, options);
+    } catch (error) {
+      const status = transientStatus(error);
+      const retryable =
+        status === 503 || (allow502 && (status === 502 || status === 504));
+      if (!retryable || attempt >= maxRetries) throw error;
+      await new Promise((resolve) =>
+        setTimeout(resolve, retryDelayMs(error, attempt)),
+      );
+    }
+  }
+}
+
 async function connectionsRequest<T>(body?: { id: string }): Promise<T> {
   const response = await fetch("/oauth/connections", {
     method: body ? "POST" : "GET",
@@ -126,14 +169,18 @@ export const crewApi = {
     const rows: Row[] = [];
     let offset = 0;
     for (;;) {
-      const response = await pb.send<{
+      const response = await sendWithRetry<{
         items: Row[];
         has_more?: boolean;
         next_offset?: number;
-      }>("/api/crew/read", {
-        method: "POST",
-        body: { collection, ...filters, offset },
-      });
+      }>(
+        "/api/crew/read",
+        {
+          method: "POST",
+          body: { collection, ...filters, offset },
+        },
+        true,
+      );
       rows.push(...response.items);
       if (!response.has_more) return rows;
       if (response.next_offset === undefined || response.next_offset <= offset)
@@ -146,10 +193,14 @@ export const crewApi = {
    * request for up to 100 ids; ids that name nothing readable are left out.
    */
   async references(ids: string[]): Promise<Reference[]> {
-    const response = await pb.send<{ items?: unknown }>("/api/crew/read", {
-      method: "POST",
-      body: { collection: "references", ids },
-    });
+    const response = await sendWithRetry<{ items?: unknown }>(
+      "/api/crew/read",
+      {
+        method: "POST",
+        body: { collection: "references", ids },
+      },
+      true,
+    );
     const items = Array.isArray(response?.items) ? response.items : [];
     return items.filter(
       (x): x is Reference =>
@@ -166,9 +217,10 @@ export const crewApi = {
    * answers with one object rather than a page of items.
    */
   async session(agent: string): Promise<AgentSession> {
-    const response = await pb.send<Partial<AgentSession> & { items?: unknown }>(
+    const response = await sendWithRetry<Partial<AgentSession> & { items?: unknown }>(
       "/api/crew/read",
       { method: "POST", body: { collection: "session", agent } },
+      true,
     );
     const session = (
       Array.isArray(response?.items) && response.items.length === 1
@@ -200,9 +252,10 @@ export const crewApi = {
   },
   /** Links of published artifacts; owner-only, never reachable by MCP. */
   async artifactLinks(): Promise<ArtifactLink[]> {
-    const response = await pb.send<{ items?: ArtifactLink[] }>(
+    const response = await sendWithRetry<{ items?: ArtifactLink[] }>(
       "/api/crew/artifact-links",
       { method: "GET", cache: "no-store" },
+      true,
     );
     return Array.isArray(response?.items) ? response.items : [];
   },
@@ -213,16 +266,22 @@ export const crewApi = {
     reason = "",
     options: { idempotency_key?: string; expected_revision?: number } = {},
   ): Promise<Row> {
-    return pb.send("/api/crew/write", {
-      method: "POST",
-      body: {
-        action,
-        data,
-        ...(row ? { id: row.id, expected_revision: row.revision } : {}),
-        reason,
-        ...options,
+    const idempotent =
+      action === "starter.setup" || Boolean(options.idempotency_key);
+    return sendWithRetry(
+      "/api/crew/write",
+      {
+        method: "POST",
+        body: {
+          action,
+          data,
+          ...(row ? { id: row.id, expected_revision: row.revision } : {}),
+          reason,
+          ...options,
+        },
       },
-    });
+      idempotent,
+    );
   },
   async downloadPortableBackup(): Promise<string> {
     const token = pb.authStore.token;

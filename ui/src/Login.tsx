@@ -83,7 +83,7 @@ function rememberDropReturn() {
   }
 }
 
-function takeDropReturn(): string {
+export function takeDropReturn(): string {
   try {
     const saved = sessionStorage.getItem(dropReturnKey);
     sessionStorage.removeItem(dropReturnKey);

@@ -336,23 +336,20 @@ it.each(["tasks", "notes", "approvals", "shared", "agents", "archive", "settings
     expect(await screen.findByRole("button", { name: "Set up starter crew" })).toBeEnabled();
   },
 );
-it("restores starter agents in place when their buckets already exist", async () => {
-  const roles = ["Build", "Deploy", "Design", "Learn", "Network"];
-  const inactive = roles.map((name, i) => ({ ...agent, id: "agent" + i, name, archived: true }));
+it("sets up the starter crew in one atomic request", async () => {
   fixtures.agents = [];
-  fixtures.buckets = inactive.map((role, i) => ({
-    ...bucket, id: "bucket" + i, name: role.name.toUpperCase(), responsible_agent: role.id,
-  }));
-  fixtures.notes = fixtures.buckets.map((b, i) => ({ id: "note" + i, revision: 1, title: "About this bucket", bucket: b.id }));
-  serveArchived({ agents: inactive });
-  vi.mocked(crewApi.write).mockImplementation(async (_action, data, row) => ({ ...row!, ...data }));
+  vi.mocked(crewApi.write).mockResolvedValue({
+    id: "starter",
+    revision: 1,
+    agents: [],
+    buckets: [],
+    notes: [],
+  });
   render(<CrewWorkspace />);
   fireEvent.click(await screen.findByRole("button", { name: "Set up starter crew" }));
   await screen.findByText("Your five starter agents and their buckets are ready.");
-  expect(crewApi.write).toHaveBeenCalledTimes(5);
-  for (const role of inactive) {
-    expect(crewApi.write).toHaveBeenCalledWith("agent.update", { archived: false }, role);
-  }
+  expect(crewApi.write).toHaveBeenCalledTimes(1);
+  expect(crewApi.write).toHaveBeenCalledWith("starter.setup", {});
 });
 it("advances past a manually confirmed connection and remembers it", async () => {
   fixtures.tasks = [];

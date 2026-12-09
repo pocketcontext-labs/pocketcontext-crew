@@ -10,9 +10,10 @@ const page = await browser.newPage({viewport:{width:1440,height:1000}});
 // identifies which value it copies when several controls share a surface.
 const copyButton=(scope,description)=>scope.getByRole('button',{name:'Copy',exact:true})
   .filter({has:page.getByText(description,{exact:true})});
-const errors=[],outside=[],writeActions=[];
+const errors=[],cspErrors=[],outside=[],writeActions=[];
 let syntheticOwnerAuth="";
 page.on('pageerror',e=>errors.push(e.message));
+page.on('console',m=>{if(m.type()==='error'&&/Content Security Policy|Refused to/i.test(m.text()))cspErrors.push(m.text());});
 page.on('request',r=>{if(r.url().endsWith('/api/crew/write')){try{writeActions.push(r.postDataJSON()?.action);syntheticOwnerAuth=r.headers().authorization||syntheticOwnerAuth;}catch{}}});
 page.on('request',r=>{if(!r.url().startsWith(base)&&!r.url().startsWith('data:')&&!r.url().startsWith('blob:'))outside.push(new URL(r.url()).origin);});
 const dialog=()=>page.getByRole('dialog');
@@ -1665,9 +1666,8 @@ try {
  // File previews: a synthetic log, CSV, PDF (with JavaScript actions that must
  // never run), WebM and WAV on the same task, previewed at 1440 and 390;
  // pdf.js loads only when a PDF opens.
- const scripts=[],cspErrors=[],jsDialogs=[];
+ const scripts=[],jsDialogs=[];
  page.on('request',r=>{if(r.resourceType()==='script'||/\/assets\/.*\.js$/.test(r.url()))scripts.push(r.url());});
- page.on('console',m=>{if(m.type()==='error'&&/Content Security Policy|Refused to/i.test(m.text()))cspErrors.push(m.text());});
  page.on('dialog',d=>{jsDialogs.push(d.message());void d.dismiss();});
  const pdfFile=()=>{
   const objects=[
@@ -3072,6 +3072,6 @@ Promise.all([fetch('/api/crew/read',{method:'POST',body:'{}'}).then(()=>'apiFetc
  await page.getByRole('region',{name:'Account'}).getByRole('button',{name:'Sign out',exact:true}).click();
  await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
  assert.equal(await page.locator('.crew-app').count(),0);
- assert.deepEqual(errors,[],'Browser errors');assert.deepEqual(outside,[],'Unexpected external requests');
+ assert.deepEqual(errors,[],'Browser errors');assert.deepEqual(cspErrors.filter(e=>!/connect-src 'none'|Refused to connect/.test(e)),[],'Unexpected CSP errors');assert.deepEqual(outside,[],'Unexpected external requests');
  console.log('Crew browser workflow passed: review markup blocks (Copy, counts, per-block feedback, notes and comments), sign-in, starter crew, notes/history/restore/archive, task/review/manual-completion, Notes and Tasks filters, old-address redirects, task link over the board, session instructions dialog 1024/1280/1440 with hand edit, history restore, restore default and copied prompts, global search 1440/390, responsive 1440/390/320, attachments (pasted screenshots, inline images, lightbox, card thumbnail) 1440/390, file previews (log, CSV, PDF with inert JavaScript, audio, video) 1440/390, one-time upload link from a signed-out phone 390/320, file settings, artifacts (share, publish, signed-out phone view 390, snapshot, replace, expiry, update draft, revoke, archive, filters), logout.');
 }catch(error){ console.error('Synthetic browser page:', (await page.locator('body').innerText()).slice(0,2500)); await snap('crew-failure'); throw error; }finally{await browser.close();}

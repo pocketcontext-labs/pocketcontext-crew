@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Login, { readEmailLoginLink } from "./Login";
+import Login, { readEmailLoginLink, takeDropReturn } from "./Login";
 import Brand from "./Brand";
 import { api, pb, sessionGeneration } from "./api";
 import CrewWorkspace from "./CrewWorkspace";
@@ -133,6 +133,22 @@ function Reader() {
       active = false;
     };
   }, [oauthTarget, authenticated, emailLink, checkAttempt]);
+  useEffect(() => {
+    if (!authenticated || emailLink || oauthTarget) return;
+    const stripDropCallback = () => {
+      if (!location.hash || location.hash.startsWith("#/")) return;
+      const query = new URLSearchParams(location.hash.slice(1));
+      if (!query.get("code") || !query.get("state")) return;
+      history.replaceState(
+        null,
+        "",
+        location.pathname + location.search + (takeDropReturn() || "#/"),
+      );
+    };
+    stripDropCallback();
+    window.addEventListener("hashchange", stripDropCallback);
+    return () => window.removeEventListener("hashchange", stripDropCallback);
+  }, [authenticated, emailLink, oauthTarget]);
   if (returning) return <SigninStatus />;
   if (emailLink)
     return (

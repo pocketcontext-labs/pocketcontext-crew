@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FileText,
   Kanban,
+  Loader2,
   MoreHorizontal,
   Plus,
   Sparkles,
@@ -68,6 +69,7 @@ export default function Home({
   pending,
   ready,
   busy,
+  seeding = false,
   seed,
   starterCrewBanner,
   newTask,
@@ -83,6 +85,7 @@ export default function Home({
   pending: Row[];
   ready: boolean;
   busy: boolean;
+  seeding?: boolean;
   seed: () => void;
   starterCrewBanner: ReactNode;
   newTask: () => void;
@@ -137,8 +140,14 @@ export default function Home({
               "Agents are the AI workers on your team. Each one gets a brief and a place to keep what it learns. Start with five ready-made roles and edit them later.",
             )}
           </p>
-          <Button variant="primary" size="sm" disabled={busy} onClick={seed}>
-            <Sparkles size={14} />
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={busy}
+            aria-busy={seeding || undefined}
+            onClick={seed}
+          >
+            {seeding ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
             {t("Set up starter crew")}
           </Button>
         </div>

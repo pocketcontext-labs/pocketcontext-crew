@@ -813,3 +813,19 @@ it("returns to the original workspace view after Drop sign-in", async () => {
   expect(location.hash).toBe("#/saved-view");
   expect(sessionStorage.getItem(key)).toBeNull();
 });
+
+it("strips a Drop SSO callback fragment when already signed in", async () => {
+  mockWorkspace();
+  signIn();
+  const key = "pocketcontext.reader.dropReturn";
+  sessionStorage.setItem(key, JSON.stringify({ hash: "#/tasks", expires: Date.now() + 60_000 }));
+  history.replaceState(null, "", "/#code=synthetic-code&state=synthetic-state");
+  render(<App />);
+  await waitFor(() => expect(location.hash).toBe("#/tasks"));
+  expect(sessionStorage.getItem(key)).toBeNull();
+
+  // Also strips a callback arriving via hashchange when no stored return target exists.
+  history.replaceState(null, "", "/#code=second-code&state=second-state");
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  await waitFor(() => expect(location.hash).toBe("#/"));
+});

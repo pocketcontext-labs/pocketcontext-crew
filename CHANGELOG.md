@@ -5,6 +5,7 @@ release notes in [docs/releases/](docs/releases/); upgrade steps are in
 [docs/upgrades.md](docs/upgrades.md). Downloads are on the
 [GitHub releases page](https://github.com/pocketcontext-labs/pocketcontext-crew/releases).
 
+- **[0.49.1](docs/releases/0.49.1.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.49.1) · Upgrade to `pocketcontext-core v0.4.3`, Standard B Drop durability (`1s` default Litestream sync, no per-request `syncfs`), atomic `starter.setup` wizard with `502`/`503` retries, Drop SSO URL cleanup, and zero-CSP-error `@ui-sdk` styles.
 - **[0.49.0](docs/releases/0.49.0.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.49.0) · Rebuilt reader UI on `@ui-sdk/react`, Tailwind v4, and `lucide-react` with light/dark theme parity, updated app icons, mobile drawer/sheet/lightbox/table polish, and feedback-gated Request changes.
 - **[0.48.0](docs/releases/0.48.0.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.48.0) · Upgrade to `pocketcontext-core v0.4.2`, add Drop `custom_domain_v1` multi-domain + OAuth support, and read-only Custom Domain settings with Manage in Drop link.
 - **[0.47.1](docs/releases/0.47.1.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.47.1) · Upgrade to `pocketcontext-core v0.4.1`, adopt Drop `drop/v2` env contract, and harden portable backup/restore and Drop supervisor hooks.

@@ -144,7 +144,10 @@ it("saves the instance line and loads its color in a fresh reader", async () => 
   resetReaderSettingsForTests();
   phone = false;
   const second = render(<Root />);
-  await waitFor(() => expect(second.container.querySelector(".crew-instance-line")).toHaveStyle({ backgroundColor: "#2255aa" }));
+  await waitFor(() => {
+    expect(second.container.querySelector(".crew-instance-line")).toBeInTheDocument();
+    expect(document.documentElement.style.getPropertyValue("--crew-instance-line-color")).toBe("#2255aa");
+  });
   fireEvent.click(screen.getByRole("switch", { name: "Show instance line" }));
   await waitFor(() => expect(second.container.querySelector(".crew-instance-line")).toBeNull());
   expect(screen.getByLabelText("Line color")).toHaveValue("#2255aa");

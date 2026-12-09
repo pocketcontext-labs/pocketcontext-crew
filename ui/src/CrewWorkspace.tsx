@@ -22,6 +22,7 @@ import {
   HardDriveDownload,
   Home as HomeIcon,
   Kanban,
+  Loader2,
   LogOut,
   Moon,
   Plug,
@@ -1986,61 +1987,17 @@ export default function CrewWorkspace() {
     : view === "search" && dialog?.kind !== "review"
       ? "result"
       : dialog?.kind ?? "item";
-  const seed = () =>
-    perform(async () => {
-      const readBoth = async (collection: string, fields: string[]) => {
-        const [active, archived] = await Promise.all([
-          crewApi.read(collection, { fields }),
-          crewApi.read(collection, { archived: true, fields }),
-        ]);
-        return [...active, ...archived];
-      };
-      const [agents, buckets, notes] = await Promise.all([
-        readBoth("agents", ["name", "archived"]),
-        readBoth("buckets", ["name", "purpose", "responsible_agent", "archived"]),
-        readBoth("notes", ["bucket", "title"]),
-      ]);
-      for (const [name, purpose] of [
-        ["Build", "Product plans, priorities and technical decisions."],
-        ["Deploy", "Release preparation and deployment decisions."],
-        ["Design", "Brand, voice and visual direction."],
-        ["Learn", "Research, trusted sources and useful findings."],
-        ["Network", "Audience, messaging, outreach and posting voice."],
-      ]) {
-        const bucketName = name.toUpperCase();
-        let agent = agents.find((row) => val(row, "name") === name);
-        if (agent?.archived) {
-          agent = await crewApi.write("agent.update", { archived: false }, agent);
-        } else if (!agent) {
-          agent = await crewApi.write("agent.create", {
-            name,
-            brief: `Read relevant notes before work. Maintain ${bucketName}; request changes elsewhere through tasks. Record progress in tasks and save durable decisions and findings only. Submit drafts for human review. The owner performs external actions.`,
-          });
-        }
-        let bucket = buckets.find((row) => val(row, "name") === bucketName);
-        if (bucket?.archived) {
-          bucket = await crewApi.write("bucket.update", { archived: false }, bucket);
-        } else if (!bucket) {
-          bucket = await crewApi.write("bucket.create", {
-            name: bucketName, purpose, responsible_agent: agent.id,
-          });
-        }
-        // Archived notes include those hidden by an archived parent. Leave
-        // individually archived introductions alone, and keep edited ones.
-        const bucketId = bucket.id;
-        if (!notes.some((row) => val(row, "bucket") === bucketId && val(row, "title") === "About this bucket")) {
-          const ownerId = val(bucket, "responsible_agent");
-          const ownerName = ownerId === agent.id ? name : val(agents.find((row) => row.id === ownerId), "name");
-          const responsibility = ownerName ? `Responsible agent: ${ownerName}. ` : "";
-          await crewApi.write("note.create", {
-            bucket: bucketId,
-            title: "About this bucket",
-            body: `${val(bucket, "purpose") || purpose}\n\n${responsibility}All agents can read this bucket. Save durable decisions and useful findings.`,
-            links: [],
-          });
-        }
-      }
-    }, t("Your five starter agents and their buckets are ready."));
+  const [seeding, setSeeding] = useState(false);
+  const seed = async () => {
+    setSeeding(true);
+    try {
+      await perform(async () => {
+        await crewApi.write("starter.setup", {});
+      }, t("Your five starter agents and their buckets are ready."));
+    } finally {
+      setSeeding(false);
+    }
+  };
   const starterCrewBanner = !loading && !data.agents.length && (
     <div className="pc-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[var(--pc-accent-soft)]/50 border-[var(--pc-accent)]/30">
       <div className="space-y-1">
@@ -2057,9 +2014,10 @@ export default function CrewWorkspace() {
       <Button
         variant="primary"
         disabled={busy}
+        aria-busy={seeding || undefined}
         onClick={() => void seed()}
       >
-        <Sparkles size={15} />
+        {seeding ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
         {t("Set up starter crew")}
       </Button>
     </div>
@@ -2553,7 +2511,7 @@ export default function CrewWorkspace() {
     <HelpModeContext.Provider value={helpMode(connection)}>
     <div className={`min-h-dvh flex bg-[var(--pc-bg)] text-[var(--pc-text)] crew-app${phone ? " crew-phone" : ""}`}>
       {instanceLineVisible && (
-        <div className="crew-instance-line" aria-hidden="true" style={{ backgroundColor: instanceLineColor }} />
+        <div className="crew-instance-line" aria-hidden="true" />
       )}
 
       {/* Desktop sidebar (Forms & Links parity) */}
@@ -2609,7 +2567,7 @@ export default function CrewWorkspace() {
                   : undefined
             }
             add={phoneAdd}
-            addSlot={view === "shared" && <span ref={setSharedMobileHeader} style={{ display: "contents" }} />}
+            addSlot={view === "shared" && <span ref={setSharedMobileHeader} className="contents" />}
             description={descriptions[view]}
             help={titleHelp}
             actions={phoneActions}
@@ -2924,6 +2882,7 @@ export default function CrewWorkspace() {
               pending={pending}
               ready={ready}
               busy={busy}
+              seeding={seeding}
               seed={() => void seed()}
               newTask={() => setDialog({ kind: "task", firstTask: true })}
               openItem={openItem}

@@ -1149,6 +1149,9 @@ func crewWriteHandler(e *core.RequestEvent, isAgent bool) error {
 	if isAgent && action == "mcp.redirect_exceptions.update" {
 		return forbiddenErr("Change MCP callback settings in the owner UI")
 	}
+	if isAgent && action == "starter.setup" {
+		return forbiddenErr("Set up the starter crew in the owner UI")
+	}
 	if isAgent && slices.Contains(artifactOwnerActions, action) {
 		return forbiddenErr(artifactOwnerOnlyMessage)
 	}
@@ -1208,6 +1211,14 @@ func crewWriteHandler(e *core.RequestEvent, isAgent bool) error {
 		}
 		if action == "session.update" {
 			res, err := crewSessionUpdate(app, b, actor, crewRecordEvent)
+			if err != nil {
+				return err
+			}
+			result = res
+			return nil
+		}
+		if action == "starter.setup" {
+			res, err := crewStarterSetup(app, b, apply, &result)
 			if err != nil {
 				return err
 			}
