@@ -66,34 +66,44 @@ var Text = appserver.Text{
 }
 
 // The OAuth page's Content-Security-Policy loads no images or fonts, so the logo
-// is inline and the wordmark uses brand.css's fallback face. Colours and type
-// follow ui/src/theme.css and the reader's login card; no text is under 16px so
-// iOS Safari never zooms.
-const oauthBrandHTML = `<div class="crew-brand"><div class="product-brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="34" height="34" aria-hidden="true"><path d="M15 10h226v149l-113 87L15 159z" fill="#e9ede2" stroke="#688258" stroke-width="8" stroke-linejoin="round"/><path d="m86 124 30 30 64-70" fill="none" stroke="#2e493e" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></svg><span>PocketContext</span></div><strong>Crew</strong></div>`
+// is inline SVG and typography uses system sans-serif matching Crew's --pc-*
+// light and dark tokens. No text is under 16px so iOS Safari never zooms.
+const oauthBrandHTML = `<div class="product-brand crew-brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="#275d45"/><rect x="7" y="8" width="5" height="16" rx="2" fill="#ffffff"/><rect x="13.5" y="8" width="5" height="11" rx="2" fill="#ffffff" opacity="0.86"/><rect x="20" y="8" width="5" height="7" rx="2" fill="#ffffff" opacity="0.72"/><circle cx="22.5" cy="21" r="2.3" fill="#ffffff"/></svg><div class="product-wordmark"><span class="product-family">PocketContext</span> <span class="product-app">Crew</span></div></div>`
 
-const oauthPageCSS = `:root{color-scheme:light}
+const oauthPageCSS = `:root{color-scheme:light dark;--pc-bg:#f8f9fa;--pc-surface:#ffffff;--pc-surface-subtle:#f1f3f5;--pc-border:#e2e6ea;--pc-border-strong:#cbd2d9;--pc-text:#182026;--pc-text-muted:#5c6b77;--pc-accent:#275d45;--pc-accent-hover:#1f4c38;--pc-accent-text:#ffffff;--pc-danger:#b42318;--pc-danger-soft:#fef3f2}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html{background:#fafaf7}
-body{margin:0 auto;min-height:100dvh;max-width:408px;padding:35px 24px;display:flex;flex-direction:column;justify-content:center;background:radial-gradient(ellipse at 50% 20%,#35694f0d,transparent 65%);color:#46554b;font:16px/1.6 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-wrap:anywhere}
-.crew-brand{margin-bottom:32px}
-.product-brand{display:inline-flex;align-items:center;gap:7px;color:#263b32;font:700 17px Arial,sans-serif;letter-spacing:-.6px}
+html{min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:24px 16px;background:var(--pc-bg);-webkit-font-smoothing:antialiased}
+body{width:100%;max-width:448px;margin:auto 0;padding:28px 24px 24px;background:var(--pc-surface);border:1px solid var(--pc-border);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 12px 28px -12px rgba(16,24,40,.14);color:var(--pc-text-muted);font:16px/1.6 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere}
+.product-brand{display:flex;align-items:center;gap:12px;padding-bottom:18px;margin-bottom:20px;border-bottom:1px solid var(--pc-border)}
 .product-brand svg{display:block;flex-shrink:0}
-.crew-brand strong{display:block;margin:6px 0 0 41px;color:#638365;font-size:16px;letter-spacing:3px;text-transform:uppercase}
-h1{margin:0 0 20px;color:#25332c;font:400 34px/1.15 Georgia,serif;letter-spacing:-1px}
-p{margin:0 0 14px}
-p strong{color:#25332c;font-weight:600}
-small{display:block;margin:0 0 24px;color:#596b5e;font-size:16px}
+.product-wordmark{display:flex;flex-direction:column;gap:2px;line-height:1.15}
+.product-family{color:var(--pc-text);font-size:16px;font-weight:600;letter-spacing:-.01em}
+.product-app{color:var(--pc-accent);font-size:16px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
+h1{margin:0 0 14px;color:var(--pc-text);font:600 24px/1.25 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:-.02em}
+p{margin:0 0 12px}
+p strong{color:var(--pc-text);font-weight:600}
+small{display:block;margin:16px 0 22px;padding:12px 14px;background:var(--pc-surface-subtle);border:1px solid var(--pc-border);border-radius:8px;color:var(--pc-text);font:16px/1.45 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;overflow-wrap:anywhere}
+code{font:16px ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;color:var(--pc-text)}
 button,a{font:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-button{cursor:pointer}
+button{cursor:pointer;transition:background-color .15s,border-color .15s}
 button:disabled{opacity:.6;cursor:wait}
-a{color:#35694f}
-#approve,#signin{display:block;width:100%;padding:13px 18px;border:0;border-radius:6px;background:#35694f;color:#f7faf7;font-weight:550;text-align:center;text-decoration:none}
-#deny{display:block;margin:6px auto 0;padding:10px 12px;border:0;background:none;color:#526657;text-decoration:underline}
-#message{margin:14px 0;color:#a13930;white-space:pre-wrap}
+a{color:var(--pc-accent);font-weight:500;text-underline-offset:3px}
+a:hover{color:var(--pc-accent-hover)}
+#approve,#signin{display:block;width:100%;padding:12px 18px;border:0;border-radius:8px;background:var(--pc-accent);color:var(--pc-accent-text);font-weight:600;text-align:center;text-decoration:none;box-shadow:0 1px 2px rgba(16,24,40,.08)}
+#approve:hover,#signin:hover{background:var(--pc-accent-hover);color:var(--pc-accent-text)}
+#deny{display:block;width:100%;margin:10px 0 0;padding:11px 18px;border:1px solid var(--pc-border-strong);border-radius:8px;background:var(--pc-surface);color:var(--pc-text);font-weight:500;text-align:center;text-decoration:none}
+#deny:hover{background:var(--pc-surface-subtle)}
+#message{margin:16px 0 0;padding:10px 12px;border-radius:8px;background:var(--pc-danger-soft);color:var(--pc-danger);white-space:pre-wrap}
 #message:empty{display:none}
-#signin+p,#message+p{margin-top:24px;text-align:center}
-button:focus-visible,a:focus-visible{outline:2px solid #35694f;outline-offset:4px}`
+#signin+p,#message+p{margin:20px 0 0;padding-top:16px;border-top:1px solid var(--pc-border);text-align:center}
+#connections{margin:0 0 20px;padding:0;list-style:none;border-top:1px solid var(--pc-border)}
+#connections li{padding:14px 0;border-bottom:1px solid var(--pc-border);color:var(--pc-text)}
+#connections li button,#reload{margin-top:8px;padding:9px 14px;border:1px solid var(--pc-border-strong);border-radius:8px;background:var(--pc-surface);color:var(--pc-text);font-weight:500}
+#connections li button:hover,#reload:hover{background:var(--pc-surface-subtle)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--pc-accent);outline-offset:3px}
+@media (max-width:480px){html{padding:16px 12px}body{padding:22px 18px 20px}}
+@media (prefers-color-scheme:dark){:root{--pc-bg:#111518;--pc-surface:#181d21;--pc-surface-subtle:#20272d;--pc-border:#2c353d;--pc-border-strong:#3d4954;--pc-text:#eef2f5;--pc-text-muted:#98a6b3;--pc-accent:#4c9a76;--pc-accent-hover:#5db089;--pc-accent-text:#0c1712;--pc-danger:#f97066;--pc-danger-soft:#2e1717}body{box-shadow:0 1px 2px rgba(0,0,0,.3),0 16px 36px -12px rgba(0,0,0,.55)}}`
 
 // Policy returns the public routes, maintenance reads and observability lists.
 func Policy() appserver.Policy {

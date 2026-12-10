@@ -5,6 +5,7 @@ release notes in [docs/releases/](docs/releases/); upgrade steps are in
 [docs/upgrades.md](docs/upgrades.md). Downloads are on the
 [GitHub releases page](https://github.com/pocketcontext-labs/pocketcontext-crew/releases).
 
+- **[0.49.3](docs/releases/0.49.3.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.49.3) · Unified MCP OAuth `/oauth/authorize` consent card UI with PocketContext Crew brand mark, monospace callback box, and light/dark mode parity.
 - **[0.49.2](docs/releases/0.49.2.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.49.2) · Eliminate the traditional login screen flicker while completing Drop federated sign-in (`#code=...&state=...` callback).
 - **[0.49.1](docs/releases/0.49.1.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.49.1) · Upgrade to `pocketcontext-core v0.4.3`, Standard B Drop durability (`1s` default Litestream sync, no per-request `syncfs`), atomic `starter.setup` wizard with `502`/`503` retries, Drop SSO URL cleanup, and zero-CSP-error `@ui-sdk` styles.
 - **[0.49.0](docs/releases/0.49.0.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.49.0) · Rebuilt reader UI on `@ui-sdk/react`, Tailwind v4, and `lucide-react` with light/dark theme parity, updated app icons, mobile drawer/sheet/lightbox/table polish, and feedback-gated Request changes.
