@@ -34,7 +34,7 @@ LATER_MIGRATIONS = {'1800900000_crew_authorization_instructions.js', '1801000000
                     '1802500000_crew_agent_context_instructions.js', '1802600000_crew_owner_completion.js',
                     '1802700000_crew_instance_line.js',
                     '1802800000_crew_task_delegation.js', '1802900000_crew_internal_completion.js',
-                    '1803000000_crew_mcp_redirects.js'}
+                    '1803000000_crew_mcp_redirects.js', '1803100000_crew_agent_identity.js'}
 
 
 def settled(operation, *args):
@@ -139,10 +139,10 @@ def rehearse(target, previous, root):
     assert [a['id'] for a in listed] == [attachment['id']], listed
     settings = data('read', '{"collection":"settings"}')['items'][0]
     assert settings['storage_limit_bytes'] == 5 * 1024 ** 3 and settings['storage_used_bytes'] == len(payload), settings
-    # 0.18.0: the existing agent became a bot; tasks start without a claim and
+    # 0.50.0: the existing agent's brief migrated to instructions; tasks start without a claim and
     # its own assignee can claim one with a lease.
-    agents = data('read', json.dumps({'collection': 'agents', 'fields': ['name', 'kind', 'startup_disabled']}))['items']
-    assert agents == [{'id': agent['id'], 'revision': agent['revision'], 'name': 'Build', 'kind': 'bot', 'startup_disabled': False}], agents
+    agents = data('read', json.dumps({'collection': 'agents', 'fields': ['name', 'instructions', 'webhook_active']}))['items']
+    assert agents == [{'id': agent['id'], 'revision': agent['revision'], 'name': 'Build', 'instructions': 'Synthetic brief', 'webhook_active': False}], agents
     ticket = data('write', json.dumps({'action': 'task.create', 'reported_agent': 'Synthetic upgrade',
                                        'data': {'title': 'Upgrade ticket', 'assigned_agent': agent['id'], 'readiness': 'ready'}}))
     assert ticket['claim_state'] == '' and ticket['claimed_by'] == '' and ticket['claim_until'] == '', ticket

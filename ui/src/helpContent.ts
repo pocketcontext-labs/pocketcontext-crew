@@ -77,10 +77,10 @@ function pageEntries() {
       name: t("Agents"),
       question: t("What are agents?"),
       what: t(
-        "The roles on your team. An agent here is a name and a brief, not a running program: Crew doesn't run agents.",
+        "The roles on your team. Each agent has a name and an identity saved in Crew, not a separate copy in your chat app.",
       ),
       action: t(
-        "Add agents or edit their briefs, then connect them from Connect an agent.",
+        "Add agents or edit their identities here, then connect your AI app once from Connect an agent.",
       ),
     },
     archive: {
@@ -109,10 +109,10 @@ function pageEntries() {
       },
       action: {
         mcp: t(
-          "Add the address to your platform, approve the connection, then give each agent its brief.",
+          "Add the MCP address once in your AI app, approve the connection, then ask any chat to work as an agent from Crew.",
         ),
         local: t(
-          "Run the command on this page once in your Crew folder, then give each agent its brief.",
+          "Run the command on this page once in your Crew folder, then ask your coding agent to work as an agent from Crew.",
         ),
         other: t("Follow the steps on this page once they have loaded."),
       },
@@ -136,17 +136,11 @@ function glossaryEntries() {
       name: t("Get started"),
       question: t("What is Get started?"),
       what: t(
-        "Four steps that take you from an empty Crew to your first reviewed draft.",
+        "Three steps that take you from an empty Crew to chatting with your first agent.",
       ),
       action: t(
-        "Do the current step. Don't show this again hides this list.",
+        "Connect your AI app first, create an agent, then start using it in chat. Don't show this again hides this list.",
       ),
-    },
-    "tapping-an-agent": {
-      name: t("Tapping an agent"),
-      question: t("How do I change what tapping an agent does?"),
-      what: t("Tapping an agent can open its profile or show its tasks."),
-      action: t("In Settings → Tapping an agent, choose All agents to set the default, or choose an agent by name to give it a different action."),
     },
     "needs-you": {
       name: t("Needs you"),
@@ -309,25 +303,23 @@ function glossaryEntries() {
       ),
     },
     brief: {
-      name: t("Brief"),
-      question: t("What is a brief?"),
-      what: t("Describe the agent’s role, the work it owns, and who it serves."),
-      action: t("For example, Sell handles outreach to founders. Put repeatable steps in Session instructions."),
-    },
-    "session-instructions": {
-      name: t("Session instructions"),
-      question: t("What belongs in session instructions?"),
-      what: t("Describe the steps the agent follows each time it works."),
-      action: t("For example, read the assigned task, draft two options, and request approval. Define the agent’s role in Agent brief."),
-    },
-    "agent-start": {
-      name: t("How an agent is started"),
-      question: t("How is an agent started?"),
+      name: t("Identity & instructions"),
+      question: t("What goes in an agent's identity?"),
       what: t(
-        "Start an agent in a connected chat by copying its instructions. To wake it automatically for ready tasks, connect an integration and enable automatic startup for that agent.",
+        "Who the agent is, what it owns, its tone, language preferences and working rules. Everything lives in one place in Crew.",
       ),
       action: t(
-        "Open the agent to see its instructions and startup settings.",
+        "Write it in plain language. Every edit creates a version in History so you can restore an earlier version anytime.",
+      ),
+    },
+    "agent-start": {
+      name: t("Using an agent in chat"),
+      question: t("How do I use an agent in chat?"),
+      what: t(
+        "Connect your AI app once via MCP. In a new chat, say “Work as <Name>”. In a permanent chat, Project or Bot, set its role once so it always reads its latest identity from Crew.",
+      ),
+      action: t(
+        "Open any agent to see both ready-to-use phrases, or configure optional automatic webhook wake-ups in Connect.",
       ),
     },
     claim: {

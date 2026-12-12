@@ -26,10 +26,10 @@ var (
 		out = append(out, artifactCollections...)
 		out = append(out,
 			"agents",
+			"agent_revisions",
 			"buckets",
 			"notes",
 			"note_revisions",
-			"session_revisions",
 			"tasks",
 			"events",
 			"reviews",
@@ -38,7 +38,7 @@ var (
 	}()
 
 	crewAllowedFields = map[string][]string{
-		"agents":  {"name", "brief", "archived", "kind"},
+		"agents":  {"name", "instructions", "archived"},
 		"buckets": {"name", "purpose", "responsible_agent", "archived"},
 		"notes":   {"title", "body", "links", "archived"},
 		"tasks": {
@@ -61,7 +61,8 @@ var (
 	}
 
 	crewDerivedFields = map[string][]string{
-		"agents":             {"chat_start"},
+		"agents":             {"webhook_active"},
+		"agent_revisions":    {"edited_by"},
 		"buckets":            {"responsible_agent_details"},
 		"webhook_configs":    {"secret_configured", "url_configured", "receiver_host", "setup"},
 		"webhook_executions": {"waiting_overdue", "lease_expired"},
@@ -69,7 +70,6 @@ var (
 		"tasks":              {"path", "url", "claim_state", "last_saved_step", "webhook_holder", "delegation_reply"},
 		"notes":              {"path", "url"},
 		"reviews":            {"path", "url"},
-		"session_revisions":  {"edited_by"},
 		"upload_links":       {"state"},
 		"artifacts":          {"pending_changes", "state", "expired", "path", "merged_into", "merged_at"},
 		"settings":           {"storage_used_bytes", "max_file_bytes", "max_active_attachments"},
@@ -357,10 +357,10 @@ func crewValidateData(app core.App, col string, d map[string]any, r *core.Record
 			}
 		}
 	}
-	if hasKey(d, "kind") {
-		k, ok := asString(d["kind"])
-		if !ok || !slices.Contains(whAgentKinds, k) {
-			return badRequestErr("kind must be bot, external or human")
+	if hasKey(d, "instructions") {
+		ins, ok := asString(d["instructions"])
+		if !ok || len(ins) > crewAgentMaxBody {
+			return badRequestErr("instructions must be Markdown up to 100000 characters")
 		}
 	}
 	if hasKey(d, "readiness") {
@@ -498,6 +498,22 @@ func crewSnapshotNote(app core.App, n *core.Record, b map[string]any, actor stri
 		r.Set(k, n.Get(k))
 	}
 	r.Set("note", n.Id)
+	r.Set("actor", actor)
+	r.Set("reported_agent", strField(b, "reported_agent"))
+	r.Set("reason", strField(b, "reason"))
+	return app.Save(r)
+}
+
+func crewSnapshotAgent(app core.App, a *core.Record, b map[string]any, actor string) error {
+	col, err := app.FindCollectionByNameOrId("crew_agent_revisions")
+	if err != nil {
+		return err
+	}
+	r := core.NewRecord(col)
+	r.Set("agent", a.Id)
+	r.Set("name", a.GetString("name"))
+	r.Set("instructions", a.GetString("instructions"))
+	r.Set("revision", a.GetInt("revision"))
 	r.Set("actor", actor)
 	r.Set("reported_agent", strField(b, "reported_agent"))
 	r.Set("reason", strField(b, "reason"))
@@ -746,16 +762,6 @@ func crewReadHandler(e *core.RequestEvent) error {
 	if col == "capabilities" {
 		return e.JSON(http.StatusOK, capabilitiesDescribe(strField(b, "id")))
 	}
-	if hasKey(b, "agent") && col != "session" {
-		return badRequestErr("agent is only supported for the session collection")
-	}
-	if col == "session" {
-		res, err := sessionDescribe(e.App, b["agent"])
-		if err != nil {
-			return err
-		}
-		return e.JSON(http.StatusOK, res)
-	}
 	if col == "custom_domain" {
 		return e.JSON(http.StatusOK, map[string]any{
 			"hostname":   strings.ToLower(strings.TrimSuffix(strings.TrimSpace(os.Getenv("DROP_CUSTOM_DOMAIN")), ".")),
@@ -886,9 +892,17 @@ func crewReadHandler(e *core.RequestEvent) error {
 		return err
 	}
 	if idVal := strField(b, "id"); idVal != "" {
+		resolvedID := idVal
+		if col == "agents" && !reCrewRecordID.MatchString(idVal) {
+			if ag, err := agentFindByRef(e.App, idVal); err == nil && ag != nil {
+				resolvedID = ag.Id
+			} else {
+				resolvedID = "__no_match__"
+			}
+		}
 		clauses = append(clauses, "id={:id}")
 		sqlClauses = append(sqlClauses, "[[id]]={:id}")
-		params["id"] = idVal
+		params["id"] = resolvedID
 	}
 	if parentVal := strField(b, "parent"); parentVal != "" {
 		key := "parent"
@@ -899,7 +913,7 @@ func crewReadHandler(e *core.RequestEvent) error {
 			key = "bucket"
 		case "note_revisions":
 			key = "note"
-		case "session_revisions":
+		case "agent_revisions":
 			key = "agent"
 		case "reviews", "webhook_executions":
 			key = "task"
@@ -916,8 +930,8 @@ func crewReadHandler(e *core.RequestEvent) error {
 		if col == "tasks" {
 			sqlClauses = append(sqlClauses, "[[delegation_parent]]={:parent}")
 		}
-		if col == "session_revisions" {
-			ag, err := sessionFindAgent(e.App, parentVal)
+		if col == "agent_revisions" {
+			ag, err := agentFindByRef(e.App, parentVal)
 			if err != nil {
 				return err
 			}
@@ -1016,7 +1030,7 @@ func crewReadHandler(e *core.RequestEvent) error {
 		}
 	} else {
 		sortExpr := "-created"
-		if col == "note_revisions" || col == "session_revisions" {
+		if col == "note_revisions" || col == "agent_revisions" {
 			sortExpr = "-revision"
 		} else if col == "attachments" {
 			sortExpr = "position"
@@ -1027,9 +1041,9 @@ func crewReadHandler(e *core.RequestEvent) error {
 		}
 	}
 
-	showStart := col == "agents" && (keep == nil || slices.Contains(keep, "chat_start"))
+	showWebhook := col == "agents" && (keep == nil || slices.Contains(keep, "webhook_active"))
 	var automatic map[string]bool
-	if showStart {
+	if showWebhook {
 		automatic = whAutomaticAgents(e.App)
 	}
 	takeCount := len(rows)
@@ -1038,18 +1052,9 @@ func crewReadHandler(e *core.RequestEvent) error {
 	}
 	items := make([]map[string]any, 0, takeCount)
 	for _, r := range rows[:takeCount] {
-		if showStart {
+		if showWebhook {
 			val := r.PublicExport()
-			kind := whAgentKind(r)
-			cs := ""
-			if !boolField(val, "archived") && kind != "human" {
-				if kind == "bot" && !r.GetBool("startup_disabled") && automatic[r.Id] {
-					cs = "webhook"
-				} else {
-					cs = "manual"
-				}
-			}
-			val["chat_start"] = cs
+			val["webhook_active"] = !boolField(val, "archived") && automatic[r.Id]
 			if keep != nil {
 				items = append(items, crewPick(val, keep))
 			} else {
@@ -1073,8 +1078,8 @@ func crewReadHandler(e *core.RequestEvent) error {
 			val = whLinkedExport(e.App, col, r)
 		case col == "reviews":
 			val = whReviewExport(e.App, r)
-		case col == "session_revisions":
-			val = sessionExportRevision(e.App, r)
+		case col == "agent_revisions":
+			val = agentExportRevision(r)
 		default:
 			val = r.PublicExport()
 		}
@@ -1209,14 +1214,6 @@ func crewWriteHandler(e *core.RequestEvent, isAgent bool) error {
 			result = res
 			return nil
 		}
-		if action == "session.update" {
-			res, err := crewSessionUpdate(app, b, actor, crewRecordEvent)
-			if err != nil {
-				return err
-			}
-			result = res
-			return nil
-		}
 		if action == "starter.setup" {
 			res, err := crewStarterSetup(app, b, apply, &result)
 			if err != nil {
@@ -1239,7 +1236,7 @@ func crewWriteHandler(e *core.RequestEvent, isAgent bool) error {
 		col, hasCol := colMap[kind]
 		validOps := []string{"create", "update", "restore", "claim", "claim_renew", "release", "comment", "assign"}
 		if hasCol && slices.Contains(validOps, op) {
-			if (op == "restore" && kind != "note") ||
+			if (op == "restore" && kind != "note" && kind != "agent") ||
 				(op == "assign" && kind != "bucket") ||
 				((op == "claim" || op == "claim_renew" || op == "release" || op == "comment") && kind != "task") {
 				return badRequestErr("Unsupported operation")
@@ -1419,25 +1416,40 @@ func crewWriteHandler(e *core.RequestEvent, isAgent bool) error {
 				if err := crewOnlyKeys(d, []string{"revision_id"}); err != nil {
 					return err
 				}
-				old, err := crewGet(app, "note_revisions", d["revision_id"])
-				if err != nil {
-					return err
-				}
-				if old.GetString("note") != r.Id {
-					return badRequestErr("Revision belongs to another note")
-				}
-				var links []any
-				if raw := strings.TrimSpace(old.GetString("links")); raw != "" && raw != "null" {
-					_ = json.Unmarshal([]byte(raw), &links)
-				}
-				if links == nil {
-					links = []any{}
-				}
-				values = map[string]any{
-					"title":    old.GetString("title"),
-					"body":     old.GetString("body"),
-					"links":    links,
-					"archived": false,
+				if kind == "agent" {
+					old, err := crewGet(app, "agent_revisions", d["revision_id"])
+					if err != nil {
+						return err
+					}
+					if old.GetString("agent") != r.Id {
+						return badRequestErr("Revision belongs to another agent")
+					}
+					values = map[string]any{
+						"name":         old.GetString("name"),
+						"instructions": old.GetString("instructions"),
+						"archived":     false,
+					}
+				} else {
+					old, err := crewGet(app, "note_revisions", d["revision_id"])
+					if err != nil {
+						return err
+					}
+					if old.GetString("note") != r.Id {
+						return badRequestErr("Revision belongs to another note")
+					}
+					var links []any
+					if raw := strings.TrimSpace(old.GetString("links")); raw != "" && raw != "null" {
+						_ = json.Unmarshal([]byte(raw), &links)
+					}
+					if links == nil {
+						links = []any{}
+					}
+					values = map[string]any{
+						"title":    old.GetString("title"),
+						"body":     old.GetString("body"),
+						"links":    links,
+						"archived": false,
+					}
 				}
 			case "claim":
 				if err := crewOnlyKeys(d, []string{"assigned_agent", "expected_generation"}); err != nil {
@@ -1642,13 +1654,6 @@ func crewWriteHandler(e *core.RequestEvent, isAgent bool) error {
 					values["claim_until"] = r.GetString("claim_until")
 				}
 			}
-			if kind == "agent" && op == "create" && !hasKey(values, "kind") {
-				values["kind"] = "bot"
-			}
-			oldKind := ""
-			if kind == "agent" && op != "create" {
-				oldKind = whAgentKind(r)
-			}
 			if kind == "task" && op != "create" {
 				if hasKey(values, "status") && strField(values, "status") != "done" && len(crewPendingReviews(app, r.Id)) > 0 {
 					return badRequestErr("While a review is pending, the task can only be marked Done")
@@ -1747,8 +1752,11 @@ func crewWriteHandler(e *core.RequestEvent, isAgent bool) error {
 			}
 			if kind == "agent" && boolField(values, "archived") {
 				whDeactivate(app, r.Id, b, actor)
-			} else if kind == "agent" && oldKind == "bot" && hasKey(values, "kind") && strField(values, "kind") != "bot" && !r.GetBool("archived") {
-				whDeactivate(app, r.Id, b, actor)
+			}
+			if kind == "agent" {
+				if err := crewSnapshotAgent(app, r, b, actor); err != nil {
+					return err
+				}
 			}
 			if kind == "note" {
 				if err := crewSnapshotNote(app, r, b, actor); err != nil {
@@ -1804,9 +1812,6 @@ func crewWriteHandler(e *core.RequestEvent, isAgent bool) error {
 					changes["approval_cleared"] = true
 				}
 			}
-			if kind == "agent" && hasKey(values, "kind") {
-				changes["kind"] = r.GetString("kind")
-			}
 			if kind == "bucket" && hasKey(values, "responsible_agent") {
 				changes["responsible_agent"] = map[string]any{
 					"old": oldAgent,
@@ -1841,6 +1846,10 @@ func crewWriteHandler(e *core.RequestEvent, isAgent bool) error {
 				}
 			}
 			switch kind {
+			case "agent":
+				out := r.PublicExport()
+				out["webhook_active"] = !r.GetBool("archived") && whAutomaticAgents(app)[r.Id]
+				result = out
 			case "bucket":
 				result = crewBucketExport(app, r)
 			case "task", "note":

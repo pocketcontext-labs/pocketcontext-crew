@@ -99,7 +99,7 @@ func TestWontDoIsTerminal(t *testing.T) {
 
 func TestWontDoEndsClaim(t *testing.T) {
 	a := newTestApp(t)
-	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-release-project", "kind": "external"}, 200)
+	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-release-project"}, 200)
 	task := newTask(t, a, map[string]any{"title": "Synthetic claimed ticket", "assigned_agent": agent["id"], "readiness": "ready"})
 	id := task["id"].(string)
 	sessionWrite(t, a, false, "task.claim", id, int(task["revision"].(float64)), map[string]any{"assigned_agent": agent["id"]}, "session-a", 200)
@@ -115,7 +115,7 @@ func TestWontDoEndsClaim(t *testing.T) {
 
 func TestInSessionApproval(t *testing.T) {
 	a := newTestApp(t)
-	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-approval-project", "kind": "external"}, 200)
+	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-approval-project"}, 200)
 	task := newTask(t, a, map[string]any{"title": "Synthetic shipped ticket", "assigned_agent": agent["id"], "readiness": "ready"})
 	id := task["id"].(string)
 	if _, ok := task["release"]; ok || task["review_mode"] != "" || task["approved_by"] != "" || task["approved_at"] != "" {

@@ -12,7 +12,7 @@ import Help, { HelpField } from "./Help";
 import type { HelpTopic } from "./helpContent";
 import { t, tn } from "./i18n";
 import { itemPath } from "./itemLink";
-import { agentKind, canStartChat, copyText, isBot } from "./projectAgents";
+import { copyText } from "./projectAgents";
 import { AutoTextField } from "./AutoTextarea";
 import { isClosed } from "./closedTasks";
 import { RelativeTime } from "./relativeTime";
@@ -592,20 +592,16 @@ export default function WebhookStatus({
     }
   }
   const blocked = loading || busy;
-  // Only webhook bots are dispatched, mapped or woken; agents started manually
-  // and people never need a bot mapping.
-  const activeAgents = agents.filter((a) => !a.archived && isBot(a));
-  const dispatcherChoices = val(config, "agent") ? activeAgents : agents.filter(canStartChat);
+  const activeAgents = agents.filter((a) => !a.archived);
+  const dispatcherChoices = activeAgents;
   async function selectDispatcher(id: string) {
-    const selected = dispatcherChoices.find((agent) => agent.id === id);
-    const promote = selected && agentKind(selected) === "external";
     await mutate(
       "webhook.integration.update",
-      promote ? { agent: id, promote_external_revision: selected.revision } : { agent: id },
+      { agent: id },
       config,
       t("Dispatcher changed. Connect its routine before enabling delivery."),
     );
-    if (promote) onAgentsChanged?.();
+    onAgentsChanged?.();
   }
   const currentAgent = activeAgents.find((a) => a.id === val(config, "agent"));
   const synced =
@@ -964,15 +960,13 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
           {showSteps && (
           <div className="crew-setup-list">
             <div className="crew-callout">
-              <h3>{t("First setup: start each Grok bot in a chat")}</h3>
-              <p>{t("Open Agents and choose “Copy startup prompt” on the matching Crew agent. Paste the prompt into that bot’s own Grok chat so it reads its Crew name, brief and saved instructions.")}</p>
+              <h3>{t("First setup: connect each Grok bot to Crew")}</h3>
+              <p>{t("Connect your Crew MCP address in Grok, then set each bot’s permanent role once (for example: “You are Build in PocketContext Crew. At the start of each conversation, read your identity and tasks from Crew.”).")}</p>
               <a className="crew-button-link" href="#/agents">{t("Open Agents")}</a>
               <p>{t("Do this once per bot, including the dispatcher. Then return here to configure routing and authorize the bots. Each new task wake loads the latest saved instructions.")}</p>
             </div>
             <Step {...stepProps(1)} title={t("Choose your dispatcher")}>
-              <p>{dispatcherChoices.some((a) => agentKind(a) === "external")
-                ? t("Choosing a manually started agent as your first dispatcher makes it a webhook bot. You can still start it in a chat. Delivery stays off until you enable it.")
-                : t("Use an existing bot. It keeps its main job and also routes Crew notifications.")}</p>
+              <p>{t("Use an existing agent. It keeps its main job and also routes Crew notifications.")}</p>
               <HelpField label={t("Crew dispatcher")} topic="dispatcher">
                 <select
                   value={val(config, "agent")}

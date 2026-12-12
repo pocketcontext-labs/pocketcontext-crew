@@ -39,7 +39,7 @@ import {
 import { BackupsDialog } from "./features/BackupsDialog";
 import { Button } from "./components/ui/primitives";
 import { useColorScheme } from "./theme";
-import { NamedCopyAction, CopyControl, CopyGlyph, useCopyFeedback } from "./CopyFeedback";
+import { CopyControl } from "./CopyFeedback";
 import { Icon } from "./Icon";
 import Brand from "./Brand";
 import { api } from "./api";
@@ -50,7 +50,6 @@ import {
   statuses,
   boardStatuses,
   lineDiff,
-  type AgentSession,
   type ConnectionState,
   type Row,
 } from "./crewApi";
@@ -82,15 +81,9 @@ import {
   doneColumn,
   isClosed,
 } from "./closedTasks";
-import StartSession, {
-  SessionToast,
-  useSessionStart,
-  agentInitials,
-  type SessionStart,
-} from "./StartSession";
 import AgentAssignments from "./AgentAssignments";
 import AgentStartupSettings from "./AgentStartupSettings";
-import SessionInstructions from "./SessionInstructions";
+import UseInChat, { agentStarterExamples } from "./UseInChat";
 import UndoToast, { messageToastMs } from "./UndoToast";
 import {
   clearedBoard,
@@ -107,9 +100,7 @@ import {
   tokensMatch,
 } from "./boardFilters";
 import {
-  agentKind,
-  canStartChat,
-  agentKindSuffix,
+  agentInitials,
   claimAgent,
   claimOf,
   claimLabel,
@@ -557,33 +548,6 @@ function CopyLink({
       />
       {failed && (
         <span role="alert" className="crew-copy-error">
-          {t("Could not copy automatically. Copy it from here:")} <code>{target}</code>
-        </span>
-      )}
-    </span>
-  );
-}
-/** The session header provides a manual fallback if the clipboard refuses the prompt. */
-function HeadCopy({
-  target,
-  label = t("Copy link"),
-  copiedLabel = t("Link copied"),
-}: {
-  target: string;
-  label?: string;
-  copiedLabel?: string;
-}) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="crew-head-copy">
-      <CopyControl
-        copy={() => copyText(target)}
-        label={label}
-        successLabel={copiedLabel}
-        onResult={(ok) => setFailed(!ok)}
-      />
-      {failed && (
-        <span role="alert" className="crew-head-alert">
           {t("Could not copy automatically. Copy it from here:")} <code>{target}</code>
         </span>
       )}
@@ -1048,13 +1012,34 @@ export default function CrewWorkspace() {
   const [connection, setConnection] = useState<ConnectionState>({
     kind: "checking",
   });
+  const [connectedAppsCount, setConnectedAppsCount] = useState<number | null>(
+    null,
+  );
+  const refreshConnectedApps = useCallback(async () => {
+    try {
+      const apps = await crewApi.connectedApps();
+      setConnectedAppsCount(apps.length);
+      return apps.length;
+    } catch {
+      return null;
+    }
+  }, []);
   useEffect(() => {
     let alive = true;
     void crewApi
       .connection()
       .catch((): ConnectionState => ({ kind: "unknown" }))
       .then((next) => {
-        if (alive) setConnection(next);
+        if (!alive) return;
+        setConnection(next);
+        if (next.kind === "mcp") {
+          void crewApi.connectedApps().then(
+            (apps) => {
+              if (alive) setConnectedAppsCount(apps.length);
+            },
+            () => undefined,
+          );
+        }
       });
     return () => {
       alive = false;
@@ -1081,10 +1066,6 @@ export default function CrewWorkspace() {
       /** The Home section it was opened from, whose list previous/next walk. */
       source?: ListSource;
     } | null>(null),
-    [instructions, setInstructions] = useState<InstructionsView | null>(null),
-    // The toast after Start a session (0.24.0).
-    [promptPreview, setPromptPreview] = useState<SessionStart | null>(null),
-    [sessionStart, setSessionStart] = useState<SessionStart | null>(null),
     // Archive failures stay visible inside the current dialog.
     [toast, setToast] = useState<{
       id: number;
@@ -1495,7 +1476,6 @@ export default function CrewWorkspace() {
     const timer = setTimeout(() => setHighlightColumn(""), 1200);
     return () => clearTimeout(timer);
   }, [highlightColumn]);
-  const dismissSessionStart = useCallback(() => setSessionStart(null), []);
   // A source names the list when the page alone does not (a Home section).
   const openItem = (kind: ItemKind, row: Row, source?: ListSource) => {
     pushFromList(itemPath(kind, row), source);
@@ -2005,10 +1985,10 @@ export default function CrewWorkspace() {
           {t("START WITH A SMALL CREW")}
         </span>
         <h2 className="text-base font-semibold tracking-tight m-0">
-          {t("A shared brief for every agent.")}
+          {t("A shared identity for every agent.")}
         </h2>
         <p className="text-sm text-[var(--pc-text-muted)] m-0">
-          {t("Create Build, Deploy, Design, Learn and Network with a bucket each. Edit their briefs to fit your work.")}
+          {t("Create Build, Deploy, Design, Learn and Network with a bucket each. Edit their identities to fit your work.")}
         </p>
       </div>
       <Button
@@ -2040,14 +2020,14 @@ export default function CrewWorkspace() {
     reviews:
       t("Review the exact draft. Approval never sends or publishes anything."),
     agents:
-      t("Give each agent a name and a brief that says what it works on and what to remember."),
+      t("Give each agent a name and an identity saved in Crew. Connected AI chats read it directly."),
     archive: t("Restore notes, tasks and buckets without losing their history."),
-    connect: t("Crew needs one connection to your agent platform before agents can work here."),
+    connect: t("Connect your AI app once via MCP, then ask it to work as any agent in Crew."),
     guide: t("What Crew does, what each page is for, and the words it uses."),
     search: t("Every task, note, agent and bucket that matches your words."),
     shared:
       t("Frozen copies of notes, shared by a secret link with no sign-in. Agents draft them; only you publish, update, expire, revoke or archive them. Editing a source note never changes a published page."),
-    settings: t("Language, what tapping an agent does, help, your account and the server version."),
+    settings: t("Language, appearance, help, backups, your account and the server version."),
   };
   // The board's controls: one toolbar row on a desktop, the filter sheet on a phone.
   const boardSearchField = (
@@ -2093,8 +2073,7 @@ export default function CrewWorkspace() {
         <optgroup label={t("By agent")}>
           {agentOptions.map(({ agent, count }) => (
             <option key={agent.id} value={agent.id}>
-              {val(agent, "name")}
-              {t(agentKindSuffix[agentKind(agent)])} ({count})
+              {val(agent, "name")} ({count})
             </option>
           ))}
         </optgroup>
@@ -2884,13 +2863,14 @@ export default function CrewWorkspace() {
               busy={busy}
               seeding={seeding}
               seed={() => void seed()}
-              newTask={() => setDialog({ kind: "task", firstTask: true })}
+              newAgent={() => setDialog({ kind: "agent" })}
               openItem={openItem}
               openReview={(row) => openReviewCard(row, "home:approvals")}
               invalidAssignment={invalidAssignment}
               connection={connection}
               copyEndpoint={copyEndpoint}
-              onStartSession={setSessionStart}
+              connectedAppsCount={connectedAppsCount}
+              refreshConnectedApps={refreshConnectedApps}
             />
           )}
           {createAnchor && (
@@ -3707,7 +3687,7 @@ export default function CrewWorkspace() {
             <div className="space-y-5">
               <div className="crew-callout">
                 {t(
-                  "Every connected agent can read and write all notes. Each agent's brief says where it should add things.",
+                  "Each agent’s identity lives in Crew. Connect your AI app once, then ask any chat to work as that agent.",
                 )}
               </div>
 
@@ -3725,74 +3705,78 @@ export default function CrewWorkspace() {
                   }
                 >
                   {t(
-                    "An agent is a role with a brief that tells it what to work on.",
+                    "An agent is a role with an identity saved in Crew.",
                   )}
                 </Empty>
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {data.agents.map((x) => (
-                  <div
-                    className="crew-agent-tile pc-card p-4 flex flex-col justify-between hover:border-[var(--pc-border-strong)] transition-colors"
-                    key={x.id}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => openItem("agent", x)}
-                      className="crew-agent-card text-left bg-transparent border-0 p-0 cursor-pointer space-y-2 flex-1"
+                {data.agents.map((x) => {
+                  const openTasks = data.tasks.filter(
+                    (task) => !isClosed(task) && !task.archived && val(task, "assigned_agent") === x.id,
+                  );
+                  const openCount = openTasks.length;
+                  const reviewCount = openTasks.filter((task) => val(task, "status") === "needs_review").length;
+                  const summary = reviewCount
+                    ? t("{n} in review", { n: reviewCount })
+                    : openCount
+                      ? tn(openCount, "{n} open task", "{n} open tasks")
+                      : t("No open tasks");
+                  const preview = markdownExcerpt(
+                    val(x, "instructions"),
+                    undefined,
+                    markdownText,
+                  );
+                  return (
+                    <div
+                      className="crew-agent-tile pc-card p-4 flex flex-col justify-between hover:border-[var(--pc-border-strong)] transition-colors"
+                      key={x.id}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="crew-avatar">
-                          {agentInitials(val(x, "name"), data.agents)}
-                        </span>
-                        <div className="min-w-0">
-                          <h2 className="text-sm font-semibold text-[var(--pc-text)] truncate m-0">
-                            {val(x, "name")}
-                          </h2>
-                          <small className="block text-[11px] text-[var(--pc-text-muted)]">
-                            {agentKind(x) === "human"
-                              ? t("Person")
-                              : x.chat_start === "webhook"
-                                ? t("Started automatically · webhook")
-                                : t("Started manually · no webhook")}
-                          </small>
-                        </div>
-                      </div>
-                      <p
-                        className="text-xs text-[var(--pc-text-muted)] leading-relaxed line-clamp-3 m-0"
-                        title={
-                          markdownExcerpt(val(x, "brief"), undefined, markdownText)
-                            .text || undefined
-                        }
+                      <button
+                        type="button"
+                        onClick={() => openItem("agent", x)}
+                        className="crew-agent-card text-left bg-transparent border-0 p-0 cursor-pointer space-y-2.5 flex-1"
                       >
-                        <ExcerptContent
-                          excerpt={markdownExcerpt(
-                            val(x, "brief"),
-                            undefined,
-                            markdownText,
-                          )}
-                        />
-                      </p>
-                    </button>
-                    {canStartChat(x) && (
-                      <StartSession
-                        openAgent={() => openItem("agent", x)}
-                        agent={x}
-                        onStart={setSessionStart}
-                      />
-                    )}
-                  </div>
-                ))}
+                        <div className="flex items-center gap-2.5">
+                          <span className="crew-avatar">
+                            {agentInitials(val(x, "name"), data.agents)}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <h2 className="text-sm font-semibold text-[var(--pc-text)] truncate m-0">
+                                {val(x, "name")}
+                              </h2>
+                              {x.webhook_active === true && (
+                                <span className="pc-chip pc-chip--accent shrink-0">
+                                  {t("Auto")}
+                                </span>
+                              )}
+                            </div>
+                            <small className="block text-[11px] text-[var(--pc-text-muted)]">
+                              {summary}
+                            </small>
+                          </div>
+                        </div>
+                        <p
+                          className="text-xs text-[var(--pc-text-muted)] leading-relaxed line-clamp-3 m-0"
+                          title={preview.text || undefined}
+                        >
+                          <ExcerptContent excerpt={preview} />
+                        </p>
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
 
               <div>
                 <a
                   className="pc-btn pc-btn--primary"
                   href={viewHashes.connect}
-                  aria-label={t("Connect these agents to your platform →")}
+                  aria-label={t("Connect your AI app →")}
                 >
                   <span>
-                    {t("Connect these agents to your platform →").replace(/\s*→$/, "")}
+                    {t("Connect your AI app →").replace(/\s*→$/, "")}
                   </span>
                   <ArrowRight size={15} aria-hidden="true" />
                 </a>
@@ -3824,68 +3808,7 @@ export default function CrewWorkspace() {
         onOpenChange={setBackupsOpen}
         showWorkspaceCopies={Boolean(serverVersion?.workspaceCopies)}
       />
-      {sessionStart && (
-        <SessionToast
-          key={`${sessionStart.name}-${sessionStart.state}-${sessionStart.prompt}`}
-          start={sessionStart}
-          dismiss={dismissSessionStart}
-          view={() => {
-            setPromptPreview(sessionStart);
-            setSessionStart(null);
-          }}
-        />
-      )}
       {!dialog && actionToast}
-      {promptPreview && (
-        <Modal hideEmptyMenu nav={false} title={t("Startup prompt for {name}", { name: promptPreview.name })}
-          close={() => setPromptPreview(null)} onEdit={() => undefined}>
-          <div className="crew-dialog-body crew-startup-preview">
-            <div className="crew-actions">
-              <NamedCopyAction label={t("Copy again")} successLabel={t("Copied")}
-                copy={() => copyText(promptPreview.prompt)} />
-              <button type="button" onClick={() => {
-                const { name, session } = promptPreview;
-                void session?.then(next => {
-                  setPromptPreview(null);
-                  setInstructions({ name, session: next });
-                }, () => setError(t("Could not load session instructions.")));
-              }}>{t("Read session instructions")}</button>
-            </div>
-            <div className="crew-prompt-text">
-              {promptPreview.prompt.split(/\n+/).map((paragraph, index) => (
-                <p key={index}>{paragraph}</p>
-              ))}
-            </div>
-          </div>
-        </Modal>
-      )}
-      {instructions && (
-        <Modal
-          hideEmptyMenu
-          title={t("Session instructions for {name}", { name: instructions.name })}
-          nav={false}
-          actions={
-            <HeadCopy
-              target={instructions.session.prompt}
-              label={t("Copy prompt")}
-              copiedLabel={t("Prompt copied")}
-            />
-          }
-          close={() => setInstructions(null)}
-          onEdit={() => undefined}
-        >
-          {/* Copy prompt and the session itself always read the latest
-              saved revision; edits here replace the shown session. */}
-          <SessionInstructions
-            session={instructions.session}
-            initialMode={instructions.initialMode}
-            onChange={(session) =>
-              setInstructions((open) => (open ? { ...open, session } : open))
-            }
-            Markdown={Prose}
-          />
-        </Modal>
-      )}
       {dialog && (
         <Modal
           record={!!dialog.row}
@@ -3991,7 +3914,13 @@ export default function CrewWorkspace() {
               void archiveFromApproval(review, task)
             }
             close={closeDialog}
-            openInstructions={setInstructions}
+            mcpConnected={
+              connection.kind === "mcp"
+                ? connectedAppsCount === null
+                  ? undefined
+                  : connectedAppsCount > 0
+                : undefined
+            }
             onAgentConfigured={(updated) => {
               setDialog((open) => open?.kind === "agent" && open.row?.id === updated.id
                 ? { ...open, row: updated } : open);
@@ -4019,11 +3948,6 @@ const archiveLabel = (kind: Kind) =>
       : kind === "note"
         ? t("Archive note")
         : t("Archive bucket");
-type InstructionsView = {
-  name: string;
-  session: AgentSession;
-  initialMode?: "read" | "history";
-};
 type EditorProps = {
   firstTask?: boolean;
   kind: Kind;
@@ -4052,7 +3976,7 @@ type EditorProps = {
   /** Archive task from a pending review's More menu (0.40.0). */
   archiveReviewTask?: (review: Row, task: Row) => void;
   close: () => void;
-  openInstructions: (view: InstructionsView) => void;
+  mcpConnected?: boolean;
   onAgentConfigured: (agent: Row) => void;
   /** Background reload after a file change (card thumbnails, task status). */
   refresh?: () => void;
@@ -4068,7 +3992,7 @@ function formValues(kind: Kind, row: Row | undefined, data: Data) {
     body: val(
       row,
       kind === "agent"
-        ? "brief"
+        ? "instructions"
         : kind === "bucket"
           ? "purpose"
           : kind === "task"
@@ -4092,60 +4016,98 @@ function formValues(kind: Kind, row: Row | undefined, data: Data) {
     waitingReason: val(row, "waiting_reason"),
     // JSON, so the form compares and restores the exact chips.
     labels: JSON.stringify(list(row, "labels")),
-    agentKind: row ? agentKind(row) : "external",
   };
 }
-function ChatInstructions({ agent, open }: { agent: Row; open: (view: InstructionsView) => void }) {
-  const [request, setRequest] = useState<"read" | "history" | null>(null);
-  const [readError, setReadError] = useState(false);
-  const name = val(agent, "name");
-  useEffect(() => {
-    if (!request) return;
-    let active = true;
-    setReadError(false);
-    void crewApi.session(agent.id).then(
-      (session) => {
-        if (!active) return;
-        setRequest(null);
-        open({ name, session, initialMode: request });
-      },
-      () => {
-        if (!active) return;
-        setRequest(null);
-        setReadError(true);
-      },
-    );
-    return () => { active = false; };
-  }, [agent.id, name, open, request]);
 
-  const [result, setResult] = useState<SessionStart>();
-  const session = useSessionStart(agent, setResult);
-  const { state, run } = useCopyFeedback();
+function AgentHistory({
+  agent,
+  busy,
+  onRestore,
+}: {
+  agent: Row;
+  busy: boolean;
+  onRestore: (revision: Row) => void;
+}) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let alive = true;
+    setRows(null);
+    setError("");
+    crewApi
+      .read("agent_revisions", { parent: agent.id })
+      .then(
+        (items) => {
+          if (alive) setRows(items);
+        },
+        () => {
+          if (alive) setError(t("Could not load history."));
+        },
+      );
+    return () => {
+      alive = false;
+    };
+  }, [agent.id, agent.revision]);
+
+  if (error) return <p role="alert" className="crew-alert">{error}</p>;
+  if (rows === null) return <p className="text-sm text-[var(--pc-text-muted)]">{t("Loading history…")}</p>;
+  if (!rows.length) return <p className="text-sm text-[var(--pc-text-muted)]">{t("No earlier versions yet.")}</p>;
+
   return (
-    <section className="crew-chat-instructions">
-      <button type="button" className="crew-manual-copy-row"
-        aria-label={t("Copy startup prompt")}
-        onClick={() => void run(session.start)} disabled={session.loading}>
-        <span>
-          <strong>{t("Copy startup prompt")}</strong>
-          <span className="crew-manual-copy-hint" role="status">
-            {state === "copied"
-              ? t("Startup prompt copied. Paste it into your agent chat.")
-              : t("Paste the instructions into a chat connected to Crew.")}
-          </span>
-        </span>
-        <span className="crew-manual-copy-icon" aria-hidden="true"><CopyGlyph state={state} /></span>
-      </button>
-      {result?.state === "manual" && <textarea aria-label={t("Session prompt for {name}", { name })}
-        readOnly value={result.prompt} onFocus={(e) => e.currentTarget.select()} />}
-      {result?.state === "failed" && <p role="alert">{t("Could not prepare the session prompt for {name}. Check your connection and try again.", { name })}</p>}
-      <div className="crew-instruction-actions">
-        <button type="button" aria-haspopup="dialog" disabled={!!request} onClick={() => setRequest("read")}>
-          {t("Read session instructions")}
-        </button>
-      </div>
-      {readError && <p role="alert">{t("Could not prepare the session prompt for {name}. Check your connection and try again.", { name })}</p>}
-      {session.guide}
+    <section aria-label={t("Revision history")} className="space-y-3">
+      <p className="text-xs text-[var(--pc-text-muted)] m-0">
+        {t("Restoring creates a new version and keeps every earlier one.")}
+      </p>
+      <ol className="space-y-2.5 m-0 p-0 list-none">
+        {rows.map((rev) => (
+          <li
+            key={rev.id}
+            className="rounded-lg border border-[var(--pc-border)] bg-[var(--pc-surface-subtle)]/40 p-3 space-y-2"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <strong className="text-xs font-semibold text-[var(--pc-text)]">
+                  {t("Revision {n}", { n: String(rev.revision) })}
+                  {rev.revision === agent.revision ? t(" · current") : ""}
+                </strong>
+                <div className="text-[11px] text-[var(--pc-text-muted)]">
+                  {val(rev, "edited_by") || val(rev, "reported_agent") || t("owner")}
+                  {val(rev, "created") && (
+                    <>
+                      {" · "}
+                      <RelativeTime value={val(rev, "created")} />
+                    </>
+                  )}
+                </div>
+                {val(rev, "reason") && (
+                  <p className="text-xs text-[var(--pc-text-muted)] mt-1 mb-0">
+                    {val(rev, "reason")}
+                  </p>
+                )}
+              </div>
+              {rev.revision !== agent.revision && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => onRestore(rev)}
+                >
+                  {t("Restore")}
+                </Button>
+              )}
+            </div>
+            <details>
+              <summary className="text-xs font-medium cursor-pointer text-[var(--pc-accent)] select-none">
+                {t("Show saved identity")}
+              </summary>
+              <div className="pt-2 text-xs">
+                <Prose>{val(rev, "instructions") || t("(Empty)")}</Prose>
+              </div>
+            </details>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
@@ -4172,7 +4134,7 @@ function Editor({
   onWithdrawn,
   refreshRow,
   onAgentConfigured,
-  openInstructions,
+  mcpConnected,
 }: EditorProps) {
   const readOnly = !!archiveNotice;
   const root = useRef<HTMLDivElement>(null);
@@ -4247,7 +4209,7 @@ function Editor({
   const [start] = useState(() => {
     const values = formValues(kind, row, data);
     if (!firstTask || row || kind !== "task") return values;
-    const agents = data.agents.filter(canStartChat);
+    const agents = data.agents.filter((a) => !a.archived);
     return {
       ...values,
       title: t("Draft a welcome message for the crew"),
@@ -4277,8 +4239,8 @@ function Editor({
     [status, setStatus] = useState(start.status),
     [readiness, setReadiness] = useState(start.readiness),
     [waitingReason, setWaitingReason] = useState(start.waitingReason),
-    [labels, setLabels] = useState(start.labels),
-    [agentKindValue, setAgentKind] = useState<string>(start.agentKind);
+    [labels, setLabels] = useState(start.labels);
+  const [agentTab, setAgentTab] = useState<"identity" | "tasks" | "history">("identity");
   // Files: an existing task or note's attachments, or files staged for a new one.
   const itemKind = kind === "task" || kind === "note" ? kind : null;
   const parent =
@@ -4455,7 +4417,6 @@ function Editor({
     readiness,
     waitingReason,
     labels,
-    agentKind: agentKindValue,
   };
   const setters: Record<keyof typeof current, (v: string) => void> = {
     title: setTitle,
@@ -4472,7 +4433,6 @@ function Editor({
     readiness: setReadiness,
     waitingReason: setWaitingReason,
     labels: setLabels,
-    agentKind: setAgentKind,
   };
   useEffect(() => {
     const before = baseRow.current;
@@ -4530,8 +4490,7 @@ function Editor({
             ? { name: title, purpose: body, responsible_agent: selection }
             : {
                 name: title,
-                brief: body,
-                ...(!row ? { kind: agentKindValue } : {}),
+                instructions: body,
               };
     if (!row && itemKind && staged.staged.length) {
       // One atomic request: the item, its files and resolved placeholders.
@@ -4685,46 +4644,127 @@ function Editor({
   };
   if (kind === "agent") {
     const formId = `${hintId}-agent-profile`;
-    const briefLabel = agentKindValue === "human" ? t("Role description") : t("Agent brief");
+    const examples = agentStarterExamples();
     return (
       <div className="crew-dialog-body crew-agent-editor" ref={root}>
         {readOnly && <p className="crew-notice" role="status">{archiveNotice}</p>}
-        <form id={formId} onSubmit={submit}>
-          {!row && <fieldset className="crew-assignee-kind">
-            <legend>{t("Who will receive assignments?")}</legend>
-            {(["external", "human"] as const).map((type) => (
-              <label key={type}>
-                <input type="radio" name="assignee-type" checked={agentKindValue === type}
-                  onChange={() => setAgentKind(type)} />
-                {type === "human" ? t("Person") : t("Agent")}
-              </label>
+        {row && (
+          <div className="crew-tabs" role="tablist" aria-label={t("Agent views")}>
+            {(["identity", "tasks", "history"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={agentTab === key}
+                onClick={() => setAgentTab(key)}
+              >
+                {{
+                  identity: t("Identity"),
+                  tasks: t("Tasks"),
+                  history: t("History"),
+                }[key]}
+              </button>
             ))}
-          </fieldset>}
-          <div className="crew-agent-profile">
-            <fieldset className="crew-form-fields" disabled={readOnly}>
-              <AutoTextField label={t("Name")} required maxLength={200} value={title} onValue={setTitle} />
-            </fieldset>
-            <fieldset className="crew-form-fields" disabled={readOnly}>
-              <MarkdownField label={briefLabel} className="crew-long-text" value={body}
-                help={!readOnly && agentKindValue !== "human" ? <Help topic="brief" /> : undefined} onChange={setBody} />
-            </fieldset>
-            {row && !readOnly && dirty && <Field label={t("Reason for change")} help="reason">
-              <AutoTextarea value={reason} onValue={setReason} placeholder={t("Optional: what changed and why?")} />
-            </Field>}
-          </div>
-        </form>
-        {row && !readOnly && canStartChat(row) && (
-          <div className="crew-agent-startup" onChange={(event) => event.stopPropagation()}>
-            <ChatInstructions agent={row} open={openInstructions} />
-            <AgentStartupSettings agent={row} onConfigured={onAgentConfigured} />
           </div>
         )}
-        {row && !readOnly && <div onChange={(event) => event.stopPropagation()}>
-          <AgentAssignments key={row.id} agent={row} workspaceTasks={data.tasks} />
-        </div>}
+
+        {(!row || agentTab === "identity") && (
+          <div className="space-y-5">
+            <form id={formId} onSubmit={submit}>
+              <div className="crew-agent-profile">
+                <fieldset className="crew-form-fields" disabled={readOnly}>
+                  <AutoTextField label={t("Name")} required maxLength={200} value={title} onValue={setTitle} />
+                </fieldset>
+                {!row && (
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-[var(--pc-text-muted)]">
+                      {t("Optional: start from an example")}
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {examples.map((ex) => (
+                        <button
+                          key={ex.label}
+                          type="button"
+                          className="pc-chip pc-chip--neutral cursor-pointer hover:border-[var(--pc-accent)] hover:text-[var(--pc-accent)] transition-colors"
+                          onClick={() => {
+                            setBody(ex.instructions);
+                            onEdit();
+                          }}
+                        >
+                          {ex.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <fieldset className="crew-form-fields" disabled={readOnly}>
+                  <MarkdownField
+                    label={t("Identity & instructions")}
+                    className="crew-long-text"
+                    value={body}
+                    help={!readOnly ? <Help topic="brief" /> : undefined}
+                    onChange={setBody}
+                  />
+                </fieldset>
+                {row && !readOnly && dirty && (
+                  <Field label={t("Reason for change")} help="reason">
+                    <AutoTextarea
+                      value={reason}
+                      onValue={setReason}
+                      placeholder={t("Optional: what changed and why?")}
+                    />
+                  </Field>
+                )}
+              </div>
+            </form>
+
+            {row && !readOnly && (
+              <div className="pt-3 border-t border-[var(--pc-border)] space-y-4">
+                <UseInChat name={title || val(row, "name")} connected={mcpConnected} compact />
+                <div onChange={(event) => event.stopPropagation()}>
+                  <AgentStartupSettings agent={row} onConfigured={onAgentConfigured} />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {row && agentTab === "tasks" && (
+          <div onChange={(event) => event.stopPropagation()}>
+            <AgentAssignments key={row.id} agent={row} workspaceTasks={data.tasks} />
+          </div>
+        )}
+
+        {row && agentTab === "history" && (
+          <AgentHistory
+            agent={row}
+            busy={busy}
+            onRestore={(rev) =>
+              void save(
+                "agent.restore",
+                { revision_id: rev.id },
+                row,
+                `Restore revision ${rev.revision}`,
+                true,
+              ).then(() => setAgentTab("identity"))
+            }
+          />
+        )}
+
         {more}
-        {bar(!readOnly && <button className="crew-primary" type="submit" form={formId}
-          disabled={busy || !title.trim() || (!!row && !dirty)}>{agentKindValue === "human" ? t("Save person") : t("Save agent")}</button>)}
+        {bar(
+          !readOnly &&
+            (!row || agentTab === "identity") && (
+              <button
+                className="crew-primary"
+                type="submit"
+                form={formId}
+                disabled={busy || !title.trim() || (!!row && !dirty)}
+              >
+                {t("Save agent")}
+              </button>
+            ),
+        )}
       </div>
     );
   }
@@ -4885,7 +4925,7 @@ function Editor({
                 <select
                   value={selection}
                   required={kind === "note" || firstTask}
-                  ref={(el) => { el?.setCustomValidity(firstTask && !data.agents.some(agent => agent.id === selection && canStartChat(agent)) ? t("Assign the first task to an active agent.") : ""); }}
+                  ref={(el) => { el?.setCustomValidity(firstTask && !data.agents.some(agent => agent.id === selection && !agent.archived) ? t("Assign the first task to an active agent.") : ""); }}
                   onChange={(e) => setSelection(e.target.value)}
                 >
                   <option value="">
@@ -4913,7 +4953,7 @@ function Editor({
                           ),
                     )
                     .map((x) => (
-                      <option key={x.id} value={x.id} disabled={!!x.archived || (firstTask && !canStartChat(x))}>
+                      <option key={x.id} value={x.id} disabled={!!x.archived}>
                         {val(x, "name")}
                         {x.archived ? ` ${t("(inactive)")}` : ""}
                       </option>

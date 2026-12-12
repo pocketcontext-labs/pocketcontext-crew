@@ -301,16 +301,14 @@ it("takes the brand link to Home", async () => {
     "page",
   );
 });
-it("guides a new owner from step one even with a previous workspace confirmation", async () => {
+it("guides a new owner from step one with MCP connection and starter crew", async () => {
   fixtures = { agents: [], buckets: [], tasks: [], reviews: [], notes: [] };
   localStorage.clear();
-  localStorage.setItem("pocketcontext.crew.agent_connected", "1");
   history.replaceState(null, "", "/");
   render(<CrewWorkspace />);
   await screen.findByRole("heading", { name: "Get started" });
-  expect(screen.getByText("0 of 5 done")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Set up starter crew" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "I've connected it" })).toBeNull();
+  expect(screen.getByText("0 of 3 done")).toBeInTheDocument();
+  expect(screen.getByText("https://crew.example/mcp")).toBeInTheDocument();
   expect(
     screen.getByRole("link", { name: "0 approvals waiting, open Approvals" }),
   ).toHaveAttribute("href", "#/approvals");
@@ -320,12 +318,15 @@ it("guides a new owner from step one even with a previous workspace confirmation
 });
 it("reopens crew setup when all agents are deactivated", async () => {
   fixtures = { agents: [], buckets: [], tasks: [], reviews: [], notes: [] };
+  vi.spyOn(crewApi, "connectedApps").mockResolvedValue([
+    { id: "grant1", name: "Claude", created: 1700000000 },
+  ]);
   serveArchived({ agents: [{ ...agent, archived: true }] });
   localStorage.clear();
   history.replaceState(null, "", "/");
   render(<CrewWorkspace />);
   expect(await screen.findByRole("button", { name: "Set up starter crew" })).toBeVisible();
-  expect(screen.getByText("0 of 5 done")).toBeVisible();
+  expect(screen.getByText("1 of 3 done")).toBeVisible();
 });
 it.each(["tasks", "notes", "approvals", "shared", "agents", "archive", "settings", "guide", "connect", "search"])(
   "offers starter setup on %s when buckets remain but every agent is inactive", async (route) => {
@@ -351,59 +352,30 @@ it("sets up the starter crew in one atomic request", async () => {
   expect(crewApi.write).toHaveBeenCalledTimes(1);
   expect(crewApi.write).toHaveBeenCalledWith("starter.setup", {});
 });
-it("advances past a manually confirmed connection and remembers it", async () => {
+it("auto-detects a connected AI app and shows the chat phrase for step three", async () => {
+  vi.spyOn(crewApi, "connectedApps").mockResolvedValue([
+    { id: "grant1", name: "Claude", created: 1700000000 },
+  ]);
   fixtures.tasks = [];
   fixtures.reviews = [];
-  localStorage.clear();
   history.replaceState(null, "", "/");
   render(<CrewWorkspace />);
-  fireEvent.click(await screen.findByRole("button", { name: "I've connected it" }));
-  expect(await screen.findByRole("button", { name: "＋ New task" })).toBeTruthy();
-  expect(localStorage.getItem("pocketcontext.crew.agent_connected." + agent.id)).toBe("1");
-  localStorage.clear();
+  await screen.findByText("2 of 3 done");
+  expect(screen.getByText("Work as Network")).toBeInTheDocument();
 });
-it("counts agent activity as connected and lists what needs the owner", async () => {
+it("lists what needs the owner and opens reviews from Home", async () => {
   localStorage.clear();
   history.replaceState(null, "", "/");
   render(<CrewWorkspace />);
   await screen.findByText("Draft waiting for your approval");
-  expect(screen.getByText("2 of 5 done")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Open Tasks" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Get started" })).toBeNull();
   fireEvent.click(screen.getByText("Draft waiting for your approval"));
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
 });
-it("prefills the onboarding task with an editable request for human approval", async () => {
-  localStorage.setItem("pocketcontext.crew.agent_connected." + agent.id, "1");
-  fixtures.tasks = [];
-  fixtures.reviews = [];
-  history.replaceState(null, "", "/");
-  render(<CrewWorkspace />);
-  fireEvent.click(await screen.findByRole("button", { name: "＋ New task" }));
-  const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByLabelText("Title")).toHaveValue("Draft a welcome message for the crew");
-  expect(dialog.getByLabelText("Assigned agent")).toHaveValue(agent.id);
-  expect(dialog.getByLabelText("Hold")).toHaveValue("ready");
-  expect(dialog.getByText(/Save the message in Draft for review/, { selector: "p" })).toHaveTextContent("review.request");
-});
-it("requires a Ready assignment and a separate prompt handoff before review", async () => {
-  localStorage.clear();
-  localStorage.setItem("pocketcontext.crew.agent_connected." + agent.id, "1");
-  fixtures.reviews = [];
-  fixtures.tasks = [{ ...task, readiness: "ready", assigned_agent: "" }];
-  history.replaceState(null, "", "/");
-  const first = render(<CrewWorkspace />);
-  expect(await screen.findByRole("link", { name: "Open Tasks" })).toBeVisible();
-  first.unmount();
-  fixtures.tasks = [{ ...task, readiness: "ready", status: "todo" }];
-  render(<CrewWorkspace />);
-  expect(await screen.findByText(/paste it into a chat connected to Crew/)).toHaveTextContent(task.title as string);
-  fireEvent.click(screen.getByRole("button", { name: "I've pasted and sent the prompt" }));
-  expect(await screen.findByRole("link", { name: "Open Approvals" })).toBeVisible();
-});
-it.each(["approved", "changes_requested", "rejected"])("keeps onboarding complete after a %s decision when the task is no longer Ready", async (status) => {
-  localStorage.clear();
-  fixtures.tasks = [{ ...task, readiness: "waiting" }];
-  fixtures.reviews = [{ ...review, status }];
+it("hides onboarding once connected and work exists", async () => {
+  vi.spyOn(crewApi, "connectedApps").mockResolvedValue([
+    { id: "grant1", name: "Claude", created: 1700000000 },
+  ]);
   history.replaceState(null, "", "/");
   render(<CrewWorkspace />);
   await screen.findByRole("heading", { name: "Agents" });
@@ -492,10 +464,10 @@ it("gives agents with the same first letter distinct initials", async () => {
   expect((await card("Network")).querySelector(".crew-avatar")).toHaveTextContent(/^N$/);
   expect(screen.queryByText(/Edit brief and responsibilities/)).toBeNull();
 });
-it("previews a Markdown brief as clamped plain text, one line per block, with the full text on hover", async () => {
-  const brief =
+it("previews Markdown instructions as clamped plain text, one line per block, with the full text on hover", async () => {
+  const instructions =
     "Save decisions.\n\n## Standing approval\n- Not every **activity**\n  - Ask first";
-  fixtures.agents = [{ ...agent, brief }];
+  fixtures.agents = [{ ...agent, instructions }];
   history.replaceState(null, "", "/#/agents");
   render(<CrewWorkspace />);
   const card = (await screen.findByRole("heading", { name: "Network" })).closest(
@@ -507,7 +479,7 @@ it("previews a Markdown brief as clamped plain text, one line per block, with th
   expect(preview.textContent).not.toMatch(/[#*]/);
   expect(preview).toHaveAttribute("title", text);
 });
-it("sizes a long agent brief once its dialog is shown, and on rewrap", async () => {
+it("sizes long agent instructions once its dialog is shown, and on rewrap", async () => {
   const observers: ResizeObserverCallback[] = [];
   vi.stubGlobal(
     "ResizeObserver",
@@ -529,16 +501,16 @@ it("sizes a long agent brief once its dialog is shown, and on rewrap", async () 
     () => width,
   );
   try {
-    fixtures.agents = [{ ...agent, brief: "A long brief.\n".repeat(60) }];
+    fixtures.agents = [{ ...agent, instructions: "A long identity.\n".repeat(60) }];
     history.replaceState(null, "", "/#/agents");
     render(<CrewWorkspace />);
     fireEvent.click(
       (await screen.findByRole("heading", { name: "Network" })).closest("button")!,
     );
     const dialog = within(await screen.findByRole("dialog"));
-    const field = dialog.getByLabelText("Agent brief") as HTMLTextAreaElement;
+    const field = dialog.getByLabelText("Identity & instructions") as HTMLTextAreaElement;
     expect(field.style.height).toBe("auto");
-    // A non-empty brief opens in Read; Edit shows the growing editor.
+    // Non-empty instructions open in Read; Edit shows the growing editor.
     expect(field).not.toBeVisible();
     fireEvent.click(dialog.getByRole("tab", { name: "Edit" }));
     shown = true;
@@ -1337,7 +1309,7 @@ it("shows the MCP address and connected apps when the server has MCP", async () 
   expect(screen.queryByRole("button", { name: "Copy", description: "Copy link" })).toBeNull();
   const apps = screen.getByRole("region", { name: "Connected apps" });
   expect(apps).toHaveTextContent(
-    "They decide a review only when you ask them to in the conversation.",
+    "These apps can read your agents, notes and tasks, and send drafts for your approval.",
   );
   expect(apps).not.toHaveTextContent("can't record");
 });
@@ -1349,10 +1321,6 @@ it("gives skill instructions and no MCP details without a domain", async () => {
     await screen.findByText("./pocketcontext-crew skill"),
   ).toBeInTheDocument();
   expect(screen.getByText("./pocketcontext-crew tunnel invite")).toBeInTheDocument();
-  expect(document.body).toHaveTextContent(
-    "It decides a review only when you ask it to in the conversation.",
-  );
-  expect(document.body).not.toHaveTextContent("approval decisions yourself");
   expect(document.body).not.toHaveTextContent("/mcp");
   expect(screen.queryByRole("region", { name: "Connected apps" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Copy", description: "Copy link" })).toBeNull();
@@ -3019,14 +2987,11 @@ describe("board agent filter", () => {
       "1 on hold",
     ]);
     expect(agents.queryByText("Agent")).toBeNull();
-    expect(agents.getAllByRole("button", { name: /^Copy startup prompt for / })).toHaveLength(2);
     fireEvent.click(agents.getByRole("button", { name: "More for Network" }));
     const menu = within(screen.getByRole("dialog", { name: "Network" }));
     expect(menu.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Open agent",
       "Show tasks",
-      "Copy startup prompt",
-      "How to continue in a chat",
     ]);
     fireEvent.click(menu.getByRole("button", { name: "Show tasks" }));
     await waitFor(() => expect(filter()).toHaveValue(agent.id));
@@ -3423,36 +3388,15 @@ describe("Wake not received", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
-describe("project agents and coding sessions", () => {
+describe("agent identities, history and claims", () => {
   const project: Row = {
     id: "agent0000000007",
     revision: 2,
     name: "synthetic-repo",
-    kind: "external",
-    brief: "Work the synthetic repository's Ready tasks.",
-  };
-  const person: Row = {
-    id: "agent0000000008",
-    revision: 1,
-    name: "Reviewer",
-    kind: "human",
-    brief: "Checks things by hand.",
-  };
-  const session = {
-    agent: { id: project.id, name: "synthetic-repo", kind: "external" },
-    prompt: "Use the PocketContext Crew skill.\nWork as synthetic-repo.",
-    instructions: "## Session\n\nClaim **one** Ready task.",
-    lease_hours: 2,
-    body: "## Session\n\nClaim **one** Ready task.",
-    revision: 0,
-    is_default: true,
-    edited_by: "",
-    edited_at: "",
-    rewrite_prompt:
-      'Rewrite the Crew session instructions for agent "synthetic-repo" (revision 0).',
+    instructions: "Work the synthetic repository's Ready tasks.",
   };
   beforeEach(() => {
-    fixtures.agents = [agent, project, person];
+    fixtures.agents = [agent, project];
     fixtures.reviews = [];
   });
   async function openNewAgent() {
@@ -3462,50 +3406,27 @@ describe("project agents and coding sessions", () => {
     fireEvent.click(screen.getByRole("button", { name: /New agent/ }));
     return within(screen.getByRole("dialog"));
   }
-  it("creates a manual agent even when an integration is connected", async () => {
-    fixtures.webhook_configs = [{ id: "config", revision: 1, scope: "global", enabled: true }];
+  it("creates an agent with unified instructions and no Person/kind selector", async () => {
     const dialog = await openNewAgent();
-    expect(dialog.getByRole("radio", { name: "Agent" })).toBeChecked();
+    expect(dialog.queryByRole("radio", { name: "Person" })).toBeNull();
     fireEvent.change(dialog.getByLabelText("Name"), {
       target: { value: "another-repo" },
+    });
+    fireEvent.change(dialog.getByLabelText("Identity & instructions"), {
+      target: { value: "Review PRs carefully." },
     });
     fireEvent.click(dialog.getByRole("button", { name: "Save agent" }));
     await waitFor(() =>
       expect(crewApi.write).toHaveBeenCalledWith(
         "agent.create",
-        { name: "another-repo", brief: "", kind: "external" },
+        { name: "another-repo", instructions: "Review PRs carefully." },
         undefined,
         "",
       ),
     );
   });
-  it("creates a person separately from startup configuration", async () => {
-    const dialog = await openNewAgent();
-    fireEvent.click(dialog.getByRole("radio", { name: "Person" }));
-    fireEvent.change(dialog.getByLabelText("Name"), {
-      target: { value: "Editor" },
-    });
-    fireEvent.click(dialog.getByRole("button", { name: "Save person" }));
-    await waitFor(() =>
-      expect(crewApi.write).toHaveBeenCalledWith(
-        "agent.create",
-        expect.objectContaining({ name: "Editor", kind: "human" }),
-        undefined,
-        "",
-      ),
-    );
-  });
-  it("keeps startup settings out of an existing person's profile", async () => {
-    history.replaceState(null, "", "/#/agents");
-    render(<CrewWorkspace />);
-    fireEvent.click((await screen.findByRole("heading", { name: "Reviewer" })).closest("button")!);
-    const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByLabelText("Name")).toHaveValue("Reviewer");
-    expect(dialog.queryByText("Copy startup prompt")).toBeNull();
-    expect(dialog.queryByText("Automatic startup")).toBeNull();
-  });
-  it("shows the agent brief as Markdown in Read and edits it in Edit", async () => {
-    fixtures.agents = [{ ...fixtures.agents[0], brief: "## Rules\n\n- Work on `main`" }];
+  it("shows agent instructions as Markdown in Read and edits them in Edit", async () => {
+    fixtures.agents = [{ ...fixtures.agents[0], instructions: "## Rules\n\n- Work on `main`" }];
     history.replaceState(null, "", "/#/agents");
     render(<CrewWorkspace />);
     fireEvent.click(
@@ -3516,69 +3437,58 @@ describe("project agents and coding sessions", () => {
     expect(dialog.getByText("Markdown supported")).toBeInTheDocument();
     expect(dialog.getByRole("tab", { name: "Read" })).toHaveAttribute("aria-selected", "true");
     expect(dialog.getByRole("heading", { name: "Rules" })).toBeInTheDocument();
+    expect(dialog.getByText("Work as Network")).toBeInTheDocument();
     fireEvent.click(dialog.getByRole("tab", { name: "Edit" }));
-    expect(dialog.getByLabelText("Agent brief")).toBeVisible();
-  });
-  it("uses the saved session instructions and preserves kind on a profile edit", async () => {
-    vi.spyOn(crewApi, "session").mockResolvedValue(session);
-    const copied = mockClipboard(async () => undefined);
-    history.replaceState(null, "", "/#/agents");
-    render(<CrewWorkspace />);
-    fireEvent.click((await screen.findByRole("heading", { name: "Network" })).closest("button")!);
-    const dialog = within(screen.getByRole("dialog"));
-    const copy = dialog.getByRole("button", { name: "Copy startup prompt" });
-    fireEvent.click(within(copy).getByText("Copy startup prompt"));
-    await waitFor(() => expect(copied).toHaveBeenCalledWith(session.prompt));
-    expect(copy.querySelector(".crew-copy-glyph")).toHaveAttribute("data-state", "copied");
-    expect(crewApi.write).not.toHaveBeenCalled();
-    fireEvent.change(dialog.getByLabelText("Agent brief"), { target: { value: "New brief" } });
+    expect(dialog.getByLabelText("Identity & instructions")).toBeVisible();
+    fireEvent.change(dialog.getByLabelText("Identity & instructions"), {
+      target: { value: "Updated identity" },
+    });
     fireEvent.click(dialog.getByRole("button", { name: "Save agent" }));
     await waitFor(() =>
       expect(crewApi.write).toHaveBeenLastCalledWith(
-        "agent.update", { name: "Network", brief: "New brief" },
-        expect.objectContaining({ id: agent.id }), "",
+        "agent.update",
+        { name: "Network", instructions: "Updated identity" },
+        expect.objectContaining({ id: agent.id }),
+        "",
       ),
     );
   });
-  it("opens a fresh bot's instruction editor and revision history without discarding profile edits", async () => {
-    const copied = mockClipboard(async () => undefined);
-    const botSession = { ...session, agent: { id: agent.id, name: "Network", kind: "bot" } };
-    vi.spyOn(crewApi, "session").mockResolvedValue(botSession);
-    const update = vi.spyOn(crewApi, "updateSession").mockResolvedValue({
-      ...botSession, body: "Updated chat instructions", instructions: "Updated chat instructions", revision: 1,
+  it("loads agent identity revision history and restores an earlier version", async () => {
+    vi.mocked(crewApi.read).mockImplementation(async (c, f = {}) =>
+      c === "agent_revisions"
+        ? [
+            { id: "arev2", agent: project.id, revision: 2, instructions: project.instructions, edited_by: "owner", created: "2026-11-12 10:00:00.000Z" },
+            { id: "arev1", agent: project.id, revision: 1, instructions: "Earlier instructions", edited_by: "owner", created: "2026-11-11 10:00:00.000Z" },
+          ]
+        : f.archived ? [] : fixtures[c] || [],
+    );
+    vi.mocked(crewApi.write).mockResolvedValue({
+      ...project,
+      revision: 3,
+      instructions: "Earlier instructions",
     });
     history.replaceState(null, "", "/#/agents");
     render(<CrewWorkspace />);
-    fireEvent.click((await screen.findByRole("heading", { name: "Network" })).closest("button")!);
-    const profile = within(screen.getByRole("dialog", { name: "Agent" }));
-    fireEvent.change(profile.getByLabelText("Name"), { target: { value: "Unsaved name" } });
-    fireEvent.click(profile.getByRole("button", { name: "Read session instructions" }));
-    let instructions = within(await screen.findByRole("dialog", { name: "Session instructions for Network" }));
-    expect(instructions.getByRole("button", { name: "Read" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(instructions.getByRole("button", { name: "Edit" }));
-    fireEvent.change(instructions.getByRole("textbox", { name: /Session instructions/ }), {
-      target: { value: "Updated chat instructions" },
-    });
-    fireEvent.click(instructions.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(update).toHaveBeenCalledWith(agent.id, 0,
-      { instructions: "Updated chat instructions" }, "Edited by hand"));
-    fireEvent.click(instructions.getByRole("button", { name: "Close dialog" }));
-    expect(profile.getByLabelText("Name")).toHaveValue("Unsaved name");
-    expect(profile.queryByRole("button", { name: "Revision history" })).toBeNull();
-    fireEvent.click(profile.getByRole("button", { name: "Read session instructions" }));
-    instructions = within(await screen.findByRole("dialog", { name: "Session instructions for Network" }));
-    fireEvent.click(instructions.getByRole("button", { name: "History" }));
-    expect(instructions.getByRole("button", { name: "History" })).toHaveAttribute("aria-pressed", "true");
-    await waitFor(() => expect(crewApi.read).toHaveBeenCalledWith("session_revisions", { parent: agent.id }));
-    expect(copied).not.toHaveBeenCalled();
-    fireEvent.click(instructions.getByRole("button", { name: "Close dialog" }));
-    expect(profile.getByLabelText("Name")).toHaveValue("Unsaved name");
-    expect(crewApi.write).not.toHaveBeenCalled();
+    fireEvent.click((await screen.findByRole("heading", { name: "synthetic-repo" })).closest("button")!);
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("tab", { name: "History" }));
+    await waitFor(() =>
+      expect(crewApi.read).toHaveBeenCalledWith("agent_revisions", { parent: project.id }),
+    );
+    fireEvent.click(await dialog.findByRole("button", { name: "Restore" }));
+    await waitFor(() =>
+      expect(crewApi.write).toHaveBeenCalledWith(
+        "agent.restore",
+        { revision_id: "arev1" },
+        expect.objectContaining({ id: project.id, revision: 2 }),
+        "Restore revision 1",
+      ),
+    );
   });
   it("keeps unsaved profile edits and saves against the revision returned by startup settings", async () => {
     fixtures.webhook_configs = [{ id: "config", revision: 3, scope: "global", enabled: true, receiver_host: "runtime.example" }];
     fixtures.webhook_mappings = [];
-    const configured = { ...project, revision: project.revision + 1, kind: "bot" };
+    const configured = { ...project, revision: project.revision + 1, webhook_active: true };
     vi.mocked(crewApi.write).mockImplementation(async (action) =>
       action === "webhook.startup.update" ? configured : { ...configured, revision: configured.revision + 1 });
     history.replaceState(null, "", "/#/agents");
@@ -3596,338 +3506,9 @@ describe("project agents and coding sessions", () => {
     expect(dialog.getByLabelText("Name")).toHaveValue("Renamed");
     fireEvent.click(dialog.getByRole("button", { name: "Save agent" }));
     await waitFor(() => expect(crewApi.write).toHaveBeenCalledWith("agent.update",
-      { name: "Renamed", brief: project.brief }, configured, ""));
+      { name: "Renamed", instructions: project.instructions }, configured, ""));
   });
-  it("shows matching copy controls for manual and webhook agents and excludes people", async () => {
-    fixtures.agents = [{ ...agent, chat_start: "webhook" }, project, person];
-    vi.spyOn(crewApi, "session").mockImplementation(async (id) => ({
-      ...session,
-      prompt: "Synthetic instructions for " + id,
-    }));
-    const clipboard = mockClipboard(async () => undefined);
-    history.replaceState(null, "", "/#/agents");
-    render(<CrewWorkspace />);
-    const tile = async (name: string) =>
-      within(
-        (await screen.findByRole("heading", { name })).closest(
-          ".crew-agent-tile",
-        ) as HTMLElement,
-      );
-    const manual = await tile("synthetic-repo");
-    expect(manual.getByText("Started manually · no webhook")).toBeInTheDocument();
-    expect(
-      manual.getByRole("button", { name: "Copy startup prompt for synthetic-repo" }),
-    ).toBeInTheDocument();
-    const human = await tile("Reviewer");
-    expect(human.getByText("Person")).toBeInTheDocument();
-    expect(human.queryByRole("button", { name: /Copy instructions/ })).toBeNull();
-    const bot = await tile("Network");
-    expect(bot.getByText("Started automatically · webhook")).toBeVisible();
-    expect(bot.getByText("Copy startup prompt")).toBeVisible();
-    expect(bot.getByRole("button", { name: "Copy startup prompt for Network" })).toHaveClass("crew-session-row");
-    expect(manual.getByText("Copy startup prompt")).toBeVisible();
-    expect(manual.getByRole("button", { name: "Copy startup prompt for synthetic-repo" })).toHaveClass("crew-session-row");
-    fireEvent.click(bot.getByRole("button", { name: "Copy startup prompt for Network" }));
-    await waitFor(() => expect(clipboard).toHaveBeenCalledWith("Synthetic instructions for " + agent.id));
-    expect(crewApi.write).not.toHaveBeenCalled();
-  });
-  it("Start a session copies the prompt in one click and confirms it in a toast", async () => {
-    fixtures.settings = [{ id: "settings0000001", revision: 1, session_guide_off: false }];
-    const session$ = vi.spyOn(crewApi, "session").mockResolvedValue(session);
-    const writeText = mockClipboard(async () => undefined);
-    vi.mocked(crewApi.write).mockResolvedValue({
-      id: "settings0000001",
-      revision: 2,
-      session_guide_off: true,
-    });
-    history.replaceState(null, "", "/#/agents");
-    render(<CrewWorkspace />);
-    // The session is read as the card renders, so the click copies at once.
-    await waitFor(() => expect(session$).toHaveBeenCalledWith(project.id));
-    await waitFor(() => expect(crewApi.read).toHaveBeenCalledWith("settings"));
-    const card = screen
-      .getByRole("heading", { name: "synthetic-repo" })
-      .closest(".crew-agent-tile") as HTMLElement;
-    const copy = screen.getByRole("button", {
-      name: "Copy startup prompt for synthetic-repo",
-    });
-    copy.focus();
-    fireEvent.click(copy);
-    expect(writeText).toHaveBeenCalledWith(session.prompt);
-    const toast = await screen.findByRole("status");
-    expect(toast).toHaveTextContent(
-      "Startup prompt copied. Paste it into your agent chat.",
-    );
-    expect(within(toast).queryByRole("button", { name: /Undo/ })).toBeNull();
-    // The first start opens the guide dialog with the prompt in full (no
-    // text area) and one copy icon; the card itself does not change.
-    const guide = screen.getByRole("dialog", {
-      name: "Use synthetic-repo in a chat",
-    });
-    expect(copy).toHaveAttribute("data-state", "copied");
-    expect(copy.querySelector(".crew-copy-glyph")).toHaveAttribute("data-state", "copied");
-    expect(guide.querySelector("textarea")).toBeNull();
-    expect(within(guide).getByLabelText("Session prompt for synthetic-repo").textContent).toBe(
-      session.prompt,
-    );
-    expect(guide).toHaveTextContent(/a chat connected to Crew/);
-    expect(within(guide).getAllByRole("button", { name: /Copy/ })).toHaveLength(1);
-    expect(document.activeElement).toBe(within(guide).getByRole("button", { name: "Got it" }));
-    fireEvent.click(within(guide).getByRole("button", { name: "Copy", description: "Copy session prompt for synthetic-repo" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
-    // "Don't show this again" is saved on the server.
-    fireEvent.click(within(guide).getByRole("checkbox", { name: "Don't show this again" }));
-    await waitFor(() =>
-      expect(crewApi.write).toHaveBeenCalledWith(
-        "settings.update",
-        { session_guide_off: true },
-        expect.objectContaining({ id: "settings0000001", revision: 1 }),
-      ),
-    );
-    fireEvent.click(within(guide).getByRole("button", { name: "Got it" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    // Focus returns to the button that opened it.
-    expect(document.activeElement).toBe(copy);
-    fireEvent.click(copy);
-    await act(async () => undefined);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    // The short label and the menu survive dismissal of first-use help.
-    expect(within(card).getByText("Copy startup prompt")).toBeVisible();
-    fireEvent.click(within(card).getByRole("button", { name: "More for synthetic-repo" }));
-    const menu = within(screen.getByRole("dialog", { name: "synthetic-repo" }));
-    expect(menu.getByRole("button", { name: "Copy startup prompt" })).toBeVisible();
-    fireEvent.click(menu.getByRole("button", { name: "How to continue in a chat" }));
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(within(toast).getByRole("button", { name: "Show startup prompt" }));
-    const preview = within(screen.getByRole("dialog", { name: "Startup prompt for synthetic-repo" }));
-    for (const paragraph of session.prompt.split(/\n+/)) expect(preview.getByText(paragraph)).toBeVisible();
-    fireEvent.click(preview.getByRole("button", { name: "Copy again" }));
-    expect(writeText).toHaveBeenLastCalledWith(session.prompt);
-    fireEvent.click(preview.getByRole("button", { name: "Read session instructions" }));
-    const dialog = await screen.findByRole("dialog", {
-      name: "Session instructions for synthetic-repo",
-    });
-    // One read when the card rendered and one per copy, none to open View.
-    expect(session$.mock.calls.filter(([id]) => id === project.id)).toHaveLength(4);
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(within(dialog).getByText("one").tagName).toBe("STRONG");
-    expect(screen.getByText("one").closest(".crew-agent-tile")).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Copy", description: "Copy prompt" }));
-    await waitFor(() =>
-      expect(within(dialog).getByText("Prompt copied"))
-        .toBeInTheDocument(),
-    );
-    expect(writeText).toHaveBeenLastCalledWith(session.prompt);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-  it("Dismiss closes the Start a session toast and leaves the card as it was", async () => {
-    const session$ = vi.spyOn(crewApi, "session").mockResolvedValue(session);
-    mockClipboard(async () => undefined);
-    history.replaceState(null, "", "/#/agents");
-    render(<CrewWorkspace />);
-    await waitFor(() => expect(session$).toHaveBeenCalled());
-    fireEvent.click(
-      within(screen.getByRole("button", { name: "Copy startup prompt for synthetic-repo" })).getByText("Copy startup prompt"),
-    );
-    const toast = await screen.findByRole("status");
-    fireEvent.click(within(toast).getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    const button = screen.getByRole("button", {
-      name: "Copy startup prompt for synthetic-repo",
-    });
-    expect(button).toHaveAttribute("data-state", "copied");
-    await waitFor(() => expect(button).not.toHaveAttribute("data-state"), { timeout: 3000 });
-    expect(within(button.closest(".crew-agent-tile") as HTMLElement).getByText("Copy startup prompt", { selector: ".crew-session-row strong" })).toBeVisible();
-
-  });
-  it("copies an agent's instructions from its ⋯ on Home and excludes archived agents", async () => {
-    const session$ = vi.spyOn(crewApi, "session").mockResolvedValue(session);
-    const writeText = mockClipboard(async () => undefined);
-    serveArchived({
-      agents: [{ ...project, id: "agentarchived01", name: "old-repo", archived: true }],
-    });
-    history.replaceState(null, "", "/#/");
-    render(<CrewWorkspace />);
-    const agents = within(await screen.findByRole("region", { name: "Agents" }));
-    expect(agents.queryByText("old-repo")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Start a session" })).toBeNull();
-    // The row menu also includes instructions and help.
-    expect(agents.queryByRole("button", { name: /Copy prompt|How to start/ })).toBeNull();
-    await waitFor(() => expect(session$).toHaveBeenCalledWith(project.id));
-    fireEvent.click(agents.getByRole("button", { name: "More for synthetic-repo" }));
-    const menu = within(screen.getByRole("dialog", { name: "synthetic-repo" }));
-    expect(menu.getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Open agent",
-      "Show tasks",
-      "Copy startup prompt",
-      "How to continue in a chat",
-    ]);
-    fireEvent.click(menu.getByRole("button", { name: "Copy startup prompt" }));
-    expect(writeText).toHaveBeenCalledWith(session.prompt);
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Startup prompt copied. Paste it into your agent chat.",
-    );
-    expect(screen.queryByRole("dialog", { name: "synthetic-repo" })).toBeNull();
-    // An unmapped bot uses the manual start wording.
-    fireEvent.click(agents.getByRole("button", { name: "More for Network" }));
-    expect(
-      within(screen.getByRole("dialog", { name: "Network" }))
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Open agent", "Show tasks", "Copy startup prompt", "How to continue in a chat"]);
-  });
-  it("opens the session guide from a coding agent's ⋯ on Home", async () => {
-    vi.spyOn(crewApi, "session").mockResolvedValue(session);
-    history.replaceState(null, "", "/#/");
-    render(<CrewWorkspace />);
-    const agents = within(await screen.findByRole("region", { name: "Agents" }));
-    fireEvent.click(agents.getByRole("button", { name: "More for synthetic-repo" }));
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "synthetic-repo" })).getByRole("button", {
-        name: "How to continue in a chat",
-      }),
-    );
-    expect(
-      await screen.findByRole("dialog", { name: "Use synthetic-repo in a chat" }),
-    ).toBeInTheDocument();
-  });
-  it("edits session instructions by hand, restores history and copies a rewrite prompt", async () => {
-    vi.spyOn(crewApi, "session").mockResolvedValue(session);
-    const writeText = mockClipboard(async () => undefined);
-    const edited = {
-      ...session,
-      body: "Synthetic **edited** text",
-      instructions: "Synthetic **edited** text\n\n## Agent brief\n\nBrief.",
-      revision: 1,
-      is_default: false,
-      edited_by: "owner",
-      edited_at: "2026-11-12 10:00:00.000Z",
-      rewrite_prompt:
-        'Rewrite the Crew session instructions for agent "synthetic-repo" (revision 1).',
-    };
-    const update = vi
-      .spyOn(crewApi, "updateSession")
-      .mockResolvedValueOnce(edited)
-      .mockResolvedValueOnce({ ...session, revision: 2, edited_by: "owner", edited_at: "2026-11-12 11:00:00.000Z" });
-    vi.mocked(crewApi.read).mockImplementation(async (c, f = {}) =>
-      c === "session_revisions"
-        ? [
-            { id: "srev00000000001", revision: 1, instructions: edited.body, is_default: false, edited_by: "owner", created: edited.edited_at },
-          ]
-        : f.archived ? [] : fixtures[c] || [],
-    );
-    history.replaceState(null, "", "/#/agents");
-    render(<CrewWorkspace />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Copy startup prompt for synthetic-repo" }),
-    );
-    fireEvent.click(
-      within(await screen.findByRole("status")).getByRole("button", { name: "Show startup prompt" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Read session instructions" }));
-    const dialog = within(
-      await screen.findByRole("dialog", { name: "Session instructions for synthetic-repo" }),
-    );
-    dialog.getByText("Built-in default · not edited yet");
-    expect(dialog.queryByRole("button", { name: "Restore default" })).toBeNull();
-    // The recommended path copies a prompt for an agent conversation.
-    expect(vi.mocked(crewApi.session).mock.calls.filter(([id]) => id === project.id)).toHaveLength(2);
-    fireEvent.click(dialog.getByRole("button", { name: "Rewrite with an agent" }));
-    await dialog.findByRole("button", { name: "Rewrite prompt copied" });
-    expect(writeText).toHaveBeenLastCalledWith(session.rewrite_prompt);
-    // Edit by hand: Save sends the revision shown.
-    fireEvent.click(dialog.getByRole("button", { name: "Edit" }));
-    const field = dialog.getByLabelText(/Session instructions/);
-    expect(field).toHaveValue(session.body);
-    fireEvent.change(field, { target: { value: edited.body } });
-    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await dialog.findByText(fullText(/^Revision 1 · edited by owner, \S/));
-    expect(update).toHaveBeenLastCalledWith(
-      project.id,
-      0,
-      { instructions: edited.body },
-      "Edited by hand",
-    );
-    expect(dialog.getByText("edited").tagName).toBe("STRONG");
-    // History lists revisions; the current one has no Restore.
-    fireEvent.click(dialog.getByRole("button", { name: "History" }));
-    await dialog.findByText(fullText(/^Revision 1 · owner · \S.* · current$/));
-    expect(dialog.queryByRole("button", { name: "Restore revision 1" })).toBeNull();
-    // Restore default writes a new revision against the current one.
-    fireEvent.click(dialog.getByRole("button", { name: "Restore default" }));
-    await dialog.findByText(fullText(/^Revision 2 · edited by owner, \S.* · built-in default$/));
-    expect(update).toHaveBeenLastCalledWith(
-      project.id,
-      1,
-      { restore_default: true },
-      "Restore default",
-    );
-    // Copy prompt copies the session prompt of the latest revision.
-    fireEvent.click(dialog.getByRole("button", { name: "Copy", description: "Copy prompt" }));
-    await dialog.findByText("Prompt copied");
-    expect(writeText).toHaveBeenLastCalledWith(session.prompt);
-  });
-  it("explains a stale session instructions revision", async () => {
-    vi.spyOn(crewApi, "session").mockResolvedValue(session);
-    mockClipboard(async () => undefined);
-    vi.spyOn(crewApi, "updateSession").mockRejectedValue(
-      Object.assign(new Error("conflict"), { status: 409 }),
-    );
-    history.replaceState(null, "", "/#/agents");
-    render(<CrewWorkspace />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Copy startup prompt for synthetic-repo" }),
-    );
-    fireEvent.click(
-      within(await screen.findByRole("status")).getByRole("button", { name: "Show startup prompt" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Read session instructions" }));
-    const dialog = within(
-      await screen.findByRole("dialog", { name: "Session instructions for synthetic-repo" }),
-    );
-    fireEvent.click(dialog.getByRole("button", { name: "Edit" }));
-    fireEvent.change(dialog.getByLabelText(/Session instructions/), {
-      target: { value: "Synthetic stale edit" },
-    });
-    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await dialog.findByText(/Someone saved a newer revision meanwhile/);
-    dialog.getByRole("button", { name: "Reload latest" });
-    expect(dialog.getByLabelText(/Session instructions/)).toHaveValue("Synthetic stale edit");
-  });
-  it("shows the prompt to copy by hand when the clipboard is unavailable", async () => {
-    vi.spyOn(crewApi, "session").mockResolvedValue(session);
-    mockClipboard(async () => {
-      throw new Error("denied");
-    });
-    history.replaceState(null, "", "/#/agents");
-    render(<CrewWorkspace />);
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Copy startup prompt for synthetic-repo",
-      }),
-    );
-    expect(
-      await screen.findByLabelText("Session prompt for synthetic-repo"),
-    ).toHaveValue(session.prompt);
-  });
-  it("explains politely when the session prompt cannot be read", async () => {
-    vi.spyOn(crewApi, "session").mockRejectedValue(new Error("synthetic 500"));
-    history.replaceState(null, "", "/#/agents");
-    render(<CrewWorkspace />);
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Copy startup prompt for synthetic-repo",
-      }),
-    );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not prepare the session prompt for synthetic-repo. Check your connection and try again.",
-    );
-    expect(screen.queryByText(/synthetic 500/)).toBeNull();
-  });
-  it("lists manual agents and people in the board filter with a muted kind", async () => {
+  it("lists active agents cleanly in the board filter", async () => {
     render(<CrewWorkspace />);
     const filter = await screen.findByRole("combobox", {
       name: "Filter by assignment",
@@ -3942,8 +3523,7 @@ describe("project agents and coding sessions", () => {
         "Unassigned (0)",
         "Invalid assignments (0)",
         "Network (1)",
-        "Reviewer · person (0)",
-        "synthetic-repo · manual (0)",
+        "synthetic-repo (0)",
       ]),
     );
   });
@@ -4048,23 +3628,20 @@ describe("project agents and coding sessions", () => {
     });
   });
 });
-it("explains project agents and coding sessions in the Guide", async () => {
+it("explains using agents in chat in the Guide", async () => {
   history.replaceState(null, "", "/#/guide");
   render(<CrewWorkspace />);
   const section = within(
     (
       await screen.findByRole("heading", {
-        name: "Project agents and coding sessions",
+        name: "Using your agents in chat",
       })
     ).closest("section")!,
   );
-  expect(section.getByText(/One agent per project/)).toBeInTheDocument();
-  expect(section.getByText(/claims one task for 2 hours/)).toBeInTheDocument();
-  expect(section.getByText(/Its instructions are saved in Crew/)).toBeInTheDocument();
-  expect(section.getByText(/Claim expired/)).toBeInTheDocument();
-  expect(
-    screen.getByRole("heading", { name: "How an agent is started" }),
-  ).toBeInTheDocument();
+  expect(section.getByText(/Connect your AI app once/)).toBeInTheDocument();
+  expect(section.getByText(/In a new chat:/)).toBeInTheDocument();
+  expect(section.getByText(/In a permanent chat, Project or Bot:/)).toBeInTheDocument();
+  expect(section.getByText(/Every change keeps history/)).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Claim" })).toBeInTheDocument();
 });
 describe("release labels and Won't do on the board", () => {

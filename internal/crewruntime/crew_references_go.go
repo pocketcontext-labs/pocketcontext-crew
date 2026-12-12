@@ -218,13 +218,13 @@ func referencesResolve(app core.App, input any) (map[string]any, error) {
 			crewRecordLinkMust(app, "notes", n.Id, n.GetString("title"))["path"],
 			map[string]any{"parent": n.Id})
 	})
-	take("session_revisions", func(r *core.Record) map[string]any {
+	take("agent_revisions", func(r *core.Record) map[string]any {
 		a := refOne(app, "agents", r.GetString("agent"))
 		if a == nil {
 			return nil
 		}
-		return refResult(app, r.Id, "session_revisions",
-			fmt.Sprintf("Session instructions revision %d for %s", r.GetInt("revision"), a.GetString("name")),
+		return refResult(app, r.Id, "agent_revisions",
+			fmt.Sprintf("Revision %d of %s", r.GetInt("revision"), a.GetString("name")),
 			crewRecordLinkMust(app, "agents", a.Id, a.GetString("name"))["path"],
 			map[string]any{"parent": a.Id})
 	})

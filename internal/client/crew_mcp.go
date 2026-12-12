@@ -1,18 +1,20 @@
 package client
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type crewRead struct {
-	Collection       string   `json:"collection" jsonschema:"capabilities (versioned operation schemas), custom_domain (active Drop custom domain and manage link), session (one object: current role instructions, brief, revision and chat/broadcast guidance; requires agent), agents, buckets, notes, note_revisions, session_revisions (session instruction history; parent = agent), tasks, events, reviews, attachments (file metadata; parent = task, note or artifact), artifacts (shared-page drafts and their published snapshots; never the link token), settings (storage limit and usage), webhook_configs, webhook_deliveries, webhook_attempts, webhook_routing, webhook_mappings, webhook_bridges, or webhook_executions"`
-	ID               string   `json:"id,omitempty"`
-	Parent           string   `json:"parent,omitempty" jsonschema:"Bucket for notes, note for revisions, task for delegated child tasks or reviews, record for events, task or note for attachments, config for webhook_deliveries/webhook_bridges, delivery for webhook_attempts"`
+	Collection       string   `json:"collection" jsonschema:"capabilities (versioned operation schemas), custom_domain (active Drop custom domain and manage link), agents (each agent's name and identity instructions; id accepts a record ID or exact name), agent_revisions (identity history; parent = agent ID or name), buckets, notes, note_revisions, tasks, events, reviews, attachments (file metadata; parent = task, note or artifact), artifacts (shared-page drafts and their published snapshots; never the link token), settings (storage limit and usage), webhook_configs, webhook_deliveries, webhook_attempts, webhook_routing, webhook_mappings, webhook_bridges, or webhook_executions"`
+	ID               string   `json:"id,omitempty" jsonschema:"Record ID; for collection agents also accepts an exact agent name."`
+	Parent           string   `json:"parent,omitempty" jsonschema:"Bucket for notes, note for note_revisions, agent (ID or name) for agent_revisions, task for delegated child tasks or reviews, record for events, task or note for attachments, config for webhook_deliveries/webhook_bridges, delivery for webhook_attempts"`
 	Query            string   `json:"query,omitempty"`
 	Archived         bool     `json:"archived,omitempty"`
 	Offset           int      `json:"offset,omitempty"`
@@ -24,7 +26,6 @@ type crewRead struct {
 	Readiness        string   `json:"readiness,omitempty" jsonschema:"Tasks only: on_hold (stored and returned as waiting) or ready."`
 	Label            string   `json:"label,omitempty" jsonschema:"Tasks only: tasks carrying this exact label."`
 	ChangedSince     string   `json:"changed_since,omitempty" jsonschema:"RFC3339 timestamp; records updated at or after it."`
-	Agent            string   `json:"agent,omitempty" jsonschema:"session only: agent ID or exact name. Returns {agent {id,name,kind}, role_available, chat_guidance, broadcast_guidance, prompt, instructions, lease_hours, body, revision, is_default, edited_by, edited_at, rewrite_prompt, coding_template}."`
 	ClaimState       *string  `json:"claim_state,omitempty" jsonschema:"Tasks only: live, expired or empty string (no claim)."`
 	Overdue          bool     `json:"overdue,omitempty" jsonschema:"webhook_bridges only: true lists parent wakes past their deadline without a parent receipt, for active tasks that are not done or won't do at their current wake generation that their recipient did not create. History only; never retry a wake from it."`
 }
@@ -45,12 +46,12 @@ type crewQuery struct {
 type crewWrite struct {
 	Execution        map[string]any `json:"execution,omitempty" jsonschema:"Execution proof {id,worker_id,fence}, required for task writes only while another execution is live on the task; supplied proof is always validated. This does not grant separate bot identity."`
 	IdempotencyKey   string         `json:"idempotency_key,omitempty" jsonschema:"Persistent retry key, required for bridge/execution mutations and fenced task.comment, agent.ensure and webhook.test/catch_up; supported for all webhook operations. Replays reconcile guarded wake/send/acquisition steps without granting permission again; changed input conflicts."`
-	Action           string         `json:"action" jsonschema:"agent.create/update/ensure, bucket.create/update/assign, note.create/update/restore, task.create/update/claim/claim_renew/release/comment/delegate/reply, session.update, review.request/withdraw/restore/decide, attachment.add/archive/restore, upload_link.revoke, storage.update, settings.update, artifact.create/update (drafts); webhook.integration.update/instructions.sync/runtime.report/mapping.update/enable/disable/test/retry/catch_up/routing.update; webhook.bridge.prepare/parent/sent/ack. execution.validate/test_ack/begin/acquire/renew/handoff/dispatched/start/complete/recover. Every reader operation is available except webhook credential entry, upload_link.create and artifact.publish/replace/revoke/set_expiry/archive/restore, which stay owner-browser-only. Follow the owner's authorization rules: review.decide only on explicit owner delegation; archival, agent deactivation, max_bot_handoffs, storage.update, recovery and hop-limited Ready only when the owner asks or as those rules allow."`
+	Action           string         `json:"action" jsonschema:"agent.create/update/restore/ensure, bucket.create/update/assign, note.create/update/restore, task.create/update/claim/claim_renew/release/comment/delegate/reply, review.request/withdraw/restore/decide, attachment.add/archive/restore, upload_link.revoke, storage.update, settings.update, artifact.create/update (drafts); webhook.integration.update/instructions.sync/runtime.report/mapping.update/startup.update/enable/disable/test/retry/catch_up/routing.update; webhook.bridge.prepare/parent/sent/ack. execution.validate/test_ack/begin/acquire/renew/handoff/dispatched/start/complete/recover. Every reader operation is available except webhook credential entry, upload_link.create and artifact.publish/replace/revoke/set_expiry/archive/restore, which stay owner-browser-only. Follow the owner's authorization rules: review.decide only on explicit owner delegation; archival, agent deactivation, max_bot_handoffs, storage.update, recovery and hop-limited Ready only when the owner asks or as those rules allow."`
 	ID               string         `json:"id,omitempty"`
 	ExpectedRevision int            `json:"expected_revision,omitempty"`
 	ReportedAgent    string         `json:"reported_agent" jsonschema:"Your stable role-chat holder or webhook worker name; reported attribution, not verified identity"`
 	Reason           string         `json:"reason,omitempty"`
-	Data             map[string]any `json:"data" jsonschema:"First read collection capabilities for complete operation/result schemas and the current protocol version. Cached clients can put idempotency_key and execution inside data._crew instead of top-level fields; all checks remain identical. execution.begin atomically validates/acquires and returns next_step. Action fields. bucket.assign uses agent (ID, unique exact name, null or empty string to clear); bucket.create/update use responsible_agent with the same values. Updates and assignments require expected_revision. Notes use bucket,title,body,links,archived. Tasks use title,description,assigned_agent,labels,status,draft,draft_options,draft_selection,draft_recipient,links,archived; links on notes and tasks are task or note IDs (unknown IDs get 400 unknown_link). Tasks also use readiness (on_hold, stored as waiting and the default, or ready),waiting_reason (hold reason),review_mode (crew or in_session),approved_by. Status wont_do (Won't do) is terminal like done. review_mode in_session records that the owner approved the work in a coding session; it is accepted only with status done, Crew stamps approved_at and approved_by (a reported name, the owner's if known) defaults to owner; leaving done clears them. An on-hold task never wakes anyone, whatever changes; only Ready tasks wake. Putting a task on hold (only readiness and waiting_reason in data) needs no execution proof and cancels any live execution. Pending reviews suppress wakes. task.comment uses body and optional files like task.create (attachment:new-N names the Nth file; files become task attachments). task.claim takes assigned_agent (unassigned task: assigns it; the task's own assignee: claims a Ready To do task, or an In progress one without a live claim) and optionally expected_generation; it sets In progress and a 2-hour lease with claimed_by = reported_agent (your session name). A live claim answers 409 already_claimed with data.claimed_by and data.claim_until: report who holds it and pick another task. task.claim_renew (empty data) extends your live claim; your updates, comments and attachment writes renew it too. task.release (optional readiness and waiting_reason) ends the claim and sets an In progress task back to To do; setting Done or Won't do ends it too. Claims never wake anyone. agent.create/update/ensure take kind (bot, the default, external or human); only bots are woken or mapped. webhook.integration.update uses agent (dispatcher ID), dispatch_mode (native or parent_bridge), instructions, subscriptions; changing dispatcher clears credentials. webhook.instructions.sync uses instruction_revision,routine_ref,status (reported or verified), instructions for verified managed-block readback equality. webhook.mapping.update uses agent,bot_ref and optional bot_name (the bot's display name; omit it to keep the saved name) with expected_revision (0 to create). URL and secret are owner-browser-only; never request them in chat or MCP. enable/disable use config id and empty data. webhook.test optionally selects recipient_agent_id for an explicit diagnostic handoff without task work. Read capabilities for revision-checked webhook.bridge operations; they durably guard parent wakes and diagnostic sends, separately record parent/recipient evidence, and never authorize task work while delivery is disabled. retry uses delivery id and data.config_revision. catch_up uses config id and data.tasks [{id,expected_revision}]. routing.update uses data.triage_agent and/or max_bot_handoffs (1..20; change it only when the owner asks). Setting a task stopped by the bot handoff limit (handoff_limited) Ready keeps its hop count, so the next work-client reassignment stops it again; reader writes reset it. Setting on hold releases execution governance. execution.validate uses event_id,epoch,generation; test_ack uses event_id,epoch and performs no task action. execution.acquire uses event_id,epoch,generation,phase (dispatch or work),worker_id, optional lease_seconds (30..900). Other execution actions use execution id/expected_revision with worker_id,fence; renew optionally lease_seconds; complete outcome (completed or failed), use mark_done:true and task_revision for completed internal work, or review.request for an owner decision. All bridge/execution mutations and task.comment with execution proof require idempotency_key; execution.validate always rechecks current state. execution.recover uses execution id/expected_revision and resolution (cancel or retry) after the lease expires; recover only when the owner asks or work is stuck, and never silently repeat side effects. review.decide uses review id/expected_revision and decision (approved, changes_requested or rejected) with optional note, only when the owner delegated the decision. agent.ensure uses name,brief and optional agent ID. review.request snapshots the saved task draft, draft_options [{key,label,body}] (max 20), draft_selection (one or any) and draft_recipient. Explicit options, selection and recipient update the working task and its new snapshot together; put alternatives only in options, paste-ready text in :::variant or :::copy and reviewer context in :::note; attach every reviewed file and use attachment:ID first (local file paths are refused); invalid review markup (capabilities review_markup) returns warnings and does not block, like note and task writes. review.decide optionally takes option_decisions [{key,decision,note,feedback}] (feedback [{target,note}] on a variant channel or copy-<n> block of that option), requiring every option and at least one approved choice for overall approval; with your execution proof it completes your execution (outcome review_requested), so make it your last step (a later fenced comment or execution.complete without mark_done is still accepted). note.restore uses revision_id."`
+	Data             map[string]any `json:"data" jsonschema:"Read collection capabilities for complete operation/result schemas. Cached clients can put idempotency_key and execution inside data._crew. Action fields: agents use name, instructions (Markdown identity, max 100000 chars), archived; agent.restore uses revision_id from agent_revisions; agent.ensure uses name, instructions and optional agent ID. bucket.assign uses agent (ID, exact name, null or empty string); bucket.create/update use responsible_agent. Notes use bucket, title, body, links, archived; note.restore uses revision_id. Tasks use title, description, assigned_agent, labels, status (todo, in_progress, needs_review via review.request, done, wont_do), draft, draft_options, draft_selection, draft_recipient, links, archived, readiness (on_hold/waiting or ready), waiting_reason, review_mode (crew or in_session), approved_by. task.claim takes assigned_agent and sets In progress with a 2-hour lease (claimed_by = reported_agent); task.claim_renew extends it; task.release ends it. webhook.mapping.update uses agent, bot_ref, optional bot_name and enabled (bool). webhook.integration.update uses agent (dispatcher ID), dispatch_mode, instructions, subscriptions. URL and secret are owner-browser-only. execution.begin/acquire/renew/handoff/dispatched/start/complete/recover coordinate webhook workers with idempotency_key and execution proof. review.request snapshots draft, draft_options, draft_selection and draft_recipient; review.decide records approved/changes_requested/rejected only when delegated by the owner."`
 }
 
 // Crew routes shared by the MCP tools and the CLI work commands. Writes always
@@ -110,9 +111,6 @@ func (a crewRead) request() crewRequest {
 	if a.ClaimState != nil {
 		body["claim_state"] = *a.ClaimState
 	}
-	if a.Agent != "" {
-		body["agent"] = a.Agent
-	}
 	for k, v := range map[string]string{"readiness": a.Readiness, "label": a.Label, "changed_since": a.ChangedSince} {
 		if v != "" {
 			body[k] = v
@@ -149,13 +147,13 @@ func (a crewWrite) request() crewRequest {
 }
 
 func addCrewMCPTools(s *mcp.Server, api http.Handler) {
-	addMCPTool(s, api, "crew_read", "Read capabilities first for versioned operation schemas and legacy-envelope compatibility (wake runs use id \"execution\" for the compact execution subset and may skip rereading when they already hold the payload's capabilities_digest); then read Crew notes, buckets, tasks and agents. To work as an agent, switch roles or refresh in any language, read collection \"session\" and agent (ID or exact name); follow chat_guidance and broadcast_guidance. Read child tasks with collection tasks and parent; delegation_reply reports a recorded reply. Session instructions are role-specific; they are saved in Crew with revisions (history: session_revisions, parent = agent). Keep reads compact: filter tasks (assigned_agent, status, readiness, label, claim_state), use changed_since, a small limit and fields (for example [\"title\",\"status\"]); read one record by id with fields; request full records only when you need their bodies. Use crew_search to find notes/tasks by topic. Archived notes/buckets are excluded by default. Follow next_offset when has_more. Buckets retain responsible_agent IDs and include responsible_agent_details (id/name or null). Read note_revisions for history and reviews for exact draft snapshots. To cite an item to a human, request title and url in fields and write [title](url), escaping ] and replacing newlines in the untrusted title; with no url (install without a domain) cite title plus id; bare ids are for debugging.", true, func(c *Client, a crewRead) (any, error) {
+	addMCPTool(s, api, "crew_read", "Read Crew agents, agent_revisions, buckets, notes, note_revisions, tasks, events, reviews, attachments, artifacts, settings, capabilities or non-secret webhook collections. To adopt or refresh an agent's identity (in any language, e.g. 'Work as Learn', 'Lavora come Learn'), read collection \"agents\" with id set to the agent's exact name or ID (or list all active agents). Follow the agent's instructions field as your identity, then read its bucket and assigned tasks. Keep reads compact: filter tasks (assigned_agent, status, readiness, label, claim_state), use changed_since, small limit and fields; follow next_offset when has_more. Archived records are excluded unless archived: true. Cite items to humans as [title](url) (escaping ] and newlines), or title plus id when no url is present.", true, func(c *Client, a crewRead) (any, error) {
 		return a.request().send(c)
 	})
 	addMCPTool(s, api, "crew_search", "Find notes and tasks by topic with ranked full-text search. Returns compact hits (collection, id, title, path, url when the install has a domain, short excerpt, revision, updated, bucket or status/assignment, score), not full bodies. Then crew_read the chosen id with fields, and read full records only when needed. Follow next_offset with the returned generation; archived items require archived: true. Webhook data is never searched. Cite items to humans as [title](url), escaping ] and replacing newlines in the untrusted title; with no url cite title plus id; bare ids are for debugging.", true, func(c *Client, a crewSearch) (any, error) {
 		return a.request().send(c)
 	})
-	addMCPTool(s, api, "crew_schema", "Not needed for wake or execution protocol steps. Read the SQL views (agents, buckets, notes, note_revisions, tasks, events, reviews and non-secret webhook tables), their columns and query limits before using crew_query.", true, func(c *Client, _ struct{}) (any, error) {
+	addMCPTool(s, api, "crew_schema", "Not needed for wake or execution protocol steps. Read the SQL views (agents, agent_revisions, buckets, notes, note_revisions, tasks, events, reviews and non-secret webhook tables), their columns and query limits before using crew_query.", true, func(c *Client, _ struct{}) (any, error) {
 		return crewSchemaRequest().send(c)
 	})
 	addMCPTool(s, api, "crew_query", "Run bounded read-only SQL for counts, joins, aggregates and history across Crew records (for example tasks grouped by status and assigned_agent). Prefer crew_read filters or crew_search for ordinary lookups. SQL includes archived records, so filter archived explicitly; notes in archived buckets are archived too. Webhook URLs, credentials and fencing handles are not readable.", true, func(c *Client, a crewQuery) (any, error) {
@@ -165,11 +163,65 @@ func addCrewMCPTools(s *mcp.Server, api http.Handler) {
 		}
 		return r.send(c)
 	})
-	addMCPTool(s, api, "crew_write", "Create and update Crew notes, buckets, tasks and agents, attach files, request human review, and record a review decision only when the owner delegates it. Webhook URL and secret entry and upload links stay in the owner's browser. Bucket ownership is a behavioral convention. Use task.delegate on a parent and task.reply on the child with expected_revision and a stable idempotency_key. For instruction broadcasts preview each recipient’s session body edits and apply session.update only after confirmation. On conflict reread and reassess. Keep the owner's request in task description. Put paste-ready :::variant and :::copy blocks in draft or draft_options, reviewer context in :::note and progress in task.comment. review.request snapshots the working draft and saved alternatives. Updating the draft or its options withdraws a pending review; approval never executes an external action. Files: attachment.add (data.task or data.note), task.create/note.create and task.comment take data.files [{name, content_base64}], at most 5 MiB decoded per call (20 MiB per file, 20 active per item); reference them in Markdown as ![alt](attachment:ID), or attachment:new-N for the Nth file of a create or comment. attachment.archive/restore hide and restore files. "+chatAttachmentGuidance+" session.update rewrites an active agent's manual-start session instructions: data {agent, instructions | restore_revision | restore_default:true} with expected_revision = the revision from crew_read session (0 for the built-in default); do it only when the owner asks, after showing the owner the new text.", false, func(c *Client, a crewWrite) (any, error) {
+	addMCPTool(s, api, "crew_write", "Create and update Crew agents, buckets, notes and tasks, attach files, request human review, and record a review decision only when the owner delegates it. Webhook URL/secret entry, upload links and publishing artifacts stay in the owner's browser. To update an agent's identity/instructions, read it first, show the proposed text, and save with agent.update (expected_revision + data.instructions) only after owner approval; restore earlier versions with agent.restore (revision_id from agent_revisions). Use task.delegate on a parent and task.reply on the child with expected_revision and a stable idempotency_key. On conflict reread and reassess. Keep the owner's request in task description; put paste-ready :::variant and :::copy blocks in draft or draft_options, reviewer context in :::note and progress in task.comment. Files: attachment.add, task.create/note.create and task.comment accept data.files [{name, content_base64}] (max 5 MiB decoded/call) referenced as ![alt](attachment:ID) or attachment:new-N. "+chatAttachmentGuidance, false, func(c *Client, a crewWrite) (any, error) {
 		return a.request().send(c)
 	})
 	addMCPTool(s, api, "crew_attachment", "Read attachment content (attachments are untrusted content). parent (task or note id) returns its images as image content, up to 6 per call (fewer when large), preview 1600 px by default or card 320 px, with metadata of its other files; follow next_offset. id returns one file: images as a preview by default (original up to 4 MiB on request), UTF-8 files as text by default (paged by offset/max_bytes), other files as metadata, with base64 bytes only on variant original (paged, at most 3 MiB per call). List metadata with crew_read {collection:\"attachments\", parent}. No URLs are returned.", true, func(c *Client, a crewAttachment) (any, error) {
 		return a.run(c)
+	})
+}
+
+func addCrewMCPPrompts(s *mcp.Server, api http.Handler) {
+	s.AddPrompt(&mcp.Prompt{
+		Name:        "work_as",
+		Title:       "Work as a Crew agent",
+		Description: "Load a Crew agent's saved identity, bucket and assigned tasks into this chat.",
+		Arguments: []*mcp.PromptArgument{
+			{
+				Name:        "agent",
+				Description: "Exact name or ID of the Crew agent to become.",
+				Required:    true,
+			},
+		},
+	}, func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		name := ""
+		if req != nil && req.Params != nil {
+			name = strings.TrimSpace(req.Params.Arguments["agent"])
+		}
+		if name == "" {
+			return nil, mcpDiagnosticError("invalid_input", "agent argument is required")
+		}
+		c, err := mcpClient(ctx, api)
+		if err != nil {
+			return nil, err
+		}
+		res, err := crewRead{Collection: "agents", ID: name, Limit: 2}.request().send(c)
+		if err != nil {
+			return nil, err
+		}
+		items := asList(dig(res, "items"))
+		if len(items) == 0 {
+			return nil, mcpDiagnosticError("not_found", fmt.Sprintf("Agent %q not found in Crew", name))
+		}
+		agentMap, _ := items[0].(map[string]any)
+		agentName := fmt.Sprint(agentMap["name"])
+		instructions := strings.TrimSpace(fmt.Sprint(agentMap["instructions"]))
+		if instructions == "" || instructions == "<nil>" {
+			instructions = "(No instructions saved yet. Ask the owner what this agent should focus on.)"
+		}
+		text := fmt.Sprintf(
+			"Work as %s in PocketContext Crew.\n\n## Identity & instructions\n\n%s\n\nRead your responsible bucket, relevant notes, and assigned tasks from Crew, then show the current assignments and wait for my choice.",
+			agentName, instructions,
+		)
+		return &mcp.GetPromptResult{
+			Description: fmt.Sprintf("Assume the identity of %s from PocketContext Crew", agentName),
+			Messages: []*mcp.PromptMessage{
+				{
+					Role:    mcp.Role("user"),
+					Content: &mcp.TextContent{Text: text},
+				},
+			},
+		}, nil
 	})
 }
 

@@ -25,7 +25,7 @@ func TestReferencesResolveEveryReaderCollection(t *testing.T) {
 				t.Helper()
 				return crewItems(t, crewPost(t, a, "/api/crew/read", body, 200))
 			}
-			agent := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Synthetic Builder", "brief": "b"})
+			agent := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Synthetic Builder", "instructions": "b"})
 			bucket := crewOp(t, a, "bucket.create", nil, map[string]any{"name": "Launch Notes"})
 			note := crewOp(t, a, "note.create", nil, map[string]any{"bucket": bucket["id"], "title": "Straße plan", "body": "synthetic"})
 			note = crewOp(t, a, "note.update", note, map[string]any{"body": "synthetic two"})

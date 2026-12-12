@@ -25,39 +25,12 @@ export type ConnectionState =
   | Connection
   | { kind: "checking" }
   | { kind: "unknown" };
-/** What `read session` returns for one agent started manually. */
-export type AgentSession = {
-  agent: { id: string; name: string; kind: string };
-  /** A short prompt to paste into a new Codex or Claude Code session. */
-  prompt: string;
-  /** The full session instructions, Markdown: the body, then the agent brief. */
-  instructions: string;
-  lease_hours: number;
-  /** Optional editable coding workflow, supplied separately from the saved instructions and brief. */
-  general_template?: string;
-  coding_template?: string;
-  /** The editable instructions body of the current revision. */
-  body: string;
-  /** The current revision; 0 while the built-in default was never changed. */
-  revision: number;
-  /** Whether the body is Crew's built-in default. */
-  is_default: boolean;
-  edited_by: string;
-  edited_at: string;
-  /** A prompt for an agent conversation that rewrites the instructions. */
-  rewrite_prompt: string;
-};
 export type ArtifactLink = {
   id: string;
   token: string;
   link_path: string;
   link: string;
 };
-/** What a session.update writes: new text, an earlier revision or the default. */
-export type SessionChange =
-  | { instructions: string }
-  | { restore_revision: number }
-  | { restore_default: true };
 export type ConnectedApp = { id: string; name: string; created: number };
 
 function retryDelayMs(error: unknown, attempt: number): number {
@@ -212,44 +185,6 @@ export const crewApi = {
         (x as Reference).path.startsWith("#/"),
     );
   },
-  /**
-   * The session prompt for one agent started manually (id or name). This read
-   * answers with one object rather than a page of items.
-   */
-  async session(agent: string): Promise<AgentSession> {
-    const response = await sendWithRetry<Partial<AgentSession> & { items?: unknown }>(
-      "/api/crew/read",
-      { method: "POST", body: { collection: "session", agent } },
-      true,
-    );
-    const session = (
-      Array.isArray(response?.items) && response.items.length === 1
-        ? response.items[0]
-        : response
-    ) as Partial<AgentSession> | undefined;
-    return parseSession(session, agent);
-  },
-  /**
-   * Saves session instructions as a new revision. `revision` is the one the
-   * owner saw; a newer one answers 409.
-   */
-  async updateSession(
-    agent: string,
-    revision: number,
-    change: SessionChange,
-    reason = "",
-  ): Promise<AgentSession> {
-    const response = await pb.send<Partial<AgentSession>>("/api/crew/write", {
-      method: "POST",
-      body: {
-        action: "session.update",
-        data: { agent, ...change },
-        expected_revision: revision,
-        reason,
-      },
-    });
-    return parseSession(response, agent);
-  },
   /** Links of published artifacts; owner-only, never reachable by MCP. */
   async artifactLinks(): Promise<ArtifactLink[]> {
     const response = await sendWithRetry<{ items?: ArtifactLink[] }>(
@@ -320,29 +255,6 @@ export const crewApi = {
     return filename;
   },
 };
-function parseSession(
-  session: Partial<AgentSession> | undefined,
-  agent: string,
-): AgentSession {
-  if (typeof session?.prompt !== "string" || !session.prompt.trim())
-    throw new Error("No session prompt was returned.");
-  const text = (value: unknown) => (typeof value === "string" ? value : "");
-  const instructions = text(session.instructions);
-  return {
-    agent: session.agent ?? { id: agent, name: "", kind: "external" },
-    prompt: session.prompt,
-    instructions,
-    lease_hours: Number(session.lease_hours) || 0,
-    body: typeof session.body === "string" ? session.body : instructions,
-    revision: Number(session.revision) || 0,
-    is_default: session.is_default !== false,
-    edited_by: text(session.edited_by),
-    edited_at: text(session.edited_at),
-    rewrite_prompt: text(session.rewrite_prompt),
-    general_template: session.general_template,
-    coding_template: text(session.coding_template),
-  };
-}
 export const statuses = [
   ["todo", "To do"],
   ["in_progress", "In progress"],

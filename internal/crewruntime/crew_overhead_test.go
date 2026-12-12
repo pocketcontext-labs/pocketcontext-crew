@@ -296,7 +296,7 @@ func TestWakePayloadCarriesProtocolAndDigest(t *testing.T) {
 func TestCompactManagedBlockKeepsRules(t *testing.T) {
 	a := newTestApp(t)
 	block := jsStringConstant(t, "../../pb_hooks/crew_setup.js", "DEFAULT_INSTRUCTIONS")
-	if migrated := jsStringConstant(t, "../../pb_migrations/1802900000_crew_internal_completion.js", "canonical"); migrated != block {
+	if migrated := jsStringConstant(t, "../../pb_migrations/1803100000_crew_agent_identity.js", "canonical"); migrated != block {
 		t.Fatal("migration and setup blocks differ")
 	}
 	config, err := a.app.FindFirstRecordByFilter("crew_webhook_configs", "scope='global'")
@@ -320,7 +320,7 @@ func TestCompactManagedBlockKeepsRules(t *testing.T) {
 		"automatic:true", "never from a later human-triggered turn", "No task work, bot replies",
 		"execution.begin", `role:"dispatcher"`, "self_work", "handoff", "never dispatched", "execution.dispatched",
 		"original dispatcher worker_id/fence", "never authorize work", `role:"recipient"`, "before any task mutation",
-		"Only on fresh work/self_work", "skip recipient begin", "agent_context.brief and agent_context.workflow", "Missing agent_context: stop",
+		"Only on fresh work/self_work", "skip recipient begin", "agent_context.instructions", "Missing agent_context: stop",
 		"execution_guidance overrides chat session naming, task.claim, task.claim_renew and task.release", "Never forward agent_context",
 		"task_context and proof", "Proof on task writes and review requests", "stable keys on fenced comments",
 		"Renew long work", "fenced review.request", "execution.complete(mark_done:true,task_revision)", "comment_event_id",
@@ -392,7 +392,7 @@ func TestInternalCompletionMigrationPreservesCustomAndCurrentDefaults(t *testing
 
 func TestAgentContextInstructionMigrationKeepsManualClaims(t *testing.T) {
 	a, config, _, _ := webhookFixture(t)
-	agent := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Manual agent", "kind": "external"})
+	agent := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Manual agent"})
 	task := crewOp(t, a, "task.create", nil, map[string]any{"title": "Manual assignment", "assigned_agent": agent["id"], "readiness": "ready"})
 	claim := crewOp(t, a, "task.claim", task, map[string]any{"assigned_agent": agent["id"]})
 	config.Set("role_instructions", "Synthetic dispatcher role")

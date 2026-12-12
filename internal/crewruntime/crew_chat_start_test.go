@@ -11,15 +11,16 @@ import (
 func TestChatTaskContextReadsLatestSavedComment(t *testing.T) {
 	a, config, task, event := webhookFixture(t)
 	name := selfStartName
-	session := func() map[string]any {
-		return readJSON(t, a, map[string]any{"collection": "session", "agent": name}, 200)
+	agentRow := func() map[string]any {
+		res := readJSON(t, a, map[string]any{"collection": "agents", "id": name}, 200)
+		return res["items"].([]any)[0].(map[string]any)
 	}
-	before := session()
+	before := agentRow()
 	rev := task.GetInt("revision")
 	comment := "Keep the approved approach. Next, verify the synthetic build."
 	sessionWrite(t, a, false, "task.comment", task.Id, rev, map[string]any{"body": comment}, "synthetic-chat", 200)
-	if after := session(); after["prompt"] != before["prompt"] || strings.Contains(after["prompt"].(string), comment) {
-		t.Fatal("task context leaked into the stable startup prompt")
+	if after := agentRow(); after["instructions"] != before["instructions"] || strings.Contains(after["instructions"].(string), comment) {
+		t.Fatal("task context leaked into the stable agent instructions")
 	}
 	read := func() map[string]any {
 		result := readJSON(t, a, map[string]any{"collection": "tasks", "id": task.Id, "assigned_agent": config.GetString("agent"), "fields": []string{"status", "last_saved_step", "webhook_holder"}}, 200)

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import AgentStartupSettings from "./AgentStartupSettings";
 import { crewApi, type Row } from "./crewApi";
 
-const agent = { id: "manual", revision: 1, kind: "external" };
+const agent = { id: "manual", revision: 1, webhook_active: false };
 let rows: Record<string, Row[]>;
 beforeEach(() => {
   rows = {
@@ -16,20 +16,18 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-it("leaves a visible unchecked switch disabled without an active integration", async () => {
+it("stays hidden when no webhook integration is configured", async () => {
   rows.webhook_configs=[];
-  render(<AgentStartupSettings agent={agent} onConfigured={vi.fn()} />);
-  await screen.findByRole("link",{name:"Open integration settings"});
-  const control = screen.getByRole("switch",{name:"Automatic startup"});
-  expect(control).not.toBeChecked();
-  expect(control).toBeDisabled();
+  const { container } = render(<AgentStartupSettings agent={agent} onConfigured={vi.fn()} />);
+  await waitFor(() => expect(crewApi.read).toHaveBeenCalled());
+  expect(container).toBeEmptyDOMElement();
 });
 
 it("requires the actual destination to be confirmed, then reflects saved state", async () => {
   const onConfigured=vi.fn();
   const write=vi.spyOn(crewApi,"write").mockImplementation(async () => {
-    rows.agents=[{...agent,kind:"bot",revision:2}];
-    rows.webhook_mappings=[{id:"map",revision:1,agent:agent.id,bot_ref:"provider-ref"}];
+    rows.agents=[{...agent,webhook_active:true,revision:2}];
+    rows.webhook_mappings=[{id:"map",revision:1,agent:agent.id,bot_ref:"provider-ref",enabled:true}];
     return rows.agents[0];
   });
   render(<AgentStartupSettings agent={agent} onConfigured={onConfigured} />);
@@ -49,8 +47,8 @@ it("requires the actual destination to be confirmed, then reflects saved state",
 });
 
 it("does not alter state after a conflicting write and can reload the current revision", async () => {
-  rows.agents=[{...agent,kind:"bot"}];
-  rows.webhook_mappings=[{id:"map",revision:2,agent:agent.id,bot_ref:"ref"}];
+  rows.agents=[{...agent,webhook_active:true}];
+  rows.webhook_mappings=[{id:"map",revision:2,agent:agent.id,bot_ref:"ref",enabled:true}];
   const write=vi.spyOn(crewApi,"write").mockRejectedValue(Error("Revision conflict"));
   const saved=vi.fn();
   render(<AgentStartupSettings agent={rows.agents[0]} onConfigured={saved} />);
@@ -61,7 +59,8 @@ it("does not alter state after a conflicting write and can reload the current re
   expect(await screen.findByRole("alert")).toHaveTextContent("Revision conflict");
   expect(write).toHaveBeenCalledWith("webhook.startup.update",{enabled:false,mapping_revision:2},rows.agents[0]);
   expect(saved).not.toHaveBeenCalled();
-  rows.agents=[{...rows.agents[0],revision:3,startup_disabled:true}];
+  rows.agents=[{...rows.agents[0],revision:3,webhook_active:false}];
+  rows.webhook_mappings=[{id:"map",revision:3,agent:agent.id,bot_ref:"ref",enabled:false}];
   fireEvent.click(screen.getByRole("button",{name:"Reload settings"}));
   await waitFor(()=>expect(control).not.toBeChecked());
 });

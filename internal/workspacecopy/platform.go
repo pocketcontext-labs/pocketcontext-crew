@@ -43,7 +43,7 @@ func ClampPlatformArchiveLimit(limit int64) int64 {
 }
 
 // Legacy content tables kept solely for restoring pre-cutover crew-content/v1 archives.
-var contentTables = []string{"crew_agents", "crew_buckets", "crew_notes", "crew_note_revisions", "crew_tasks", "crew_events", "crew_reviews", "crew_artifacts", "crew_settings", "crew_session_revisions", "crew_attachments"}
+var contentTables = []string{"crew_agents", "crew_agent_revisions", "crew_buckets", "crew_notes", "crew_note_revisions", "crew_tasks", "crew_events", "crew_reviews", "crew_artifacts", "crew_settings", "crew_attachments"}
 
 type Platform struct {
 	Root, Live, Project, AppID, OwnerEmail string

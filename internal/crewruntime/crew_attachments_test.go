@@ -471,7 +471,7 @@ func TestTaskAndNoteCreateWithFiles(t *testing.T) {
 // the hook copy the request values.
 func TestTaskCreateEventRecordsResolvedReferences(t *testing.T) {
 	a := newTestApp(t)
-	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-assignee", "brief": "synthetic"}, 200)
+	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-assignee", "instructions": "synthetic"}, 200)
 	for _, assignee := range []any{nil, agent["id"], "synthetic-assignee"} {
 		data := map[string]any{"title": "Assigned with files", "description": "![a](attachment:new-1)", "draft": "[b](attachment:new-1)",
 			"files": []any{map[string]any{"name": "a.png", "content_base64": base64.StdEncoding.EncodeToString(tinyPNG(t, 4, 4))}}}

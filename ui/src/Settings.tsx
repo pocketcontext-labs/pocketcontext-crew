@@ -1,6 +1,5 @@
 import WorkspaceCopies from "./WorkspaceCopies";
 import CustomDomainSettings from "./CustomDomainSettings";
-import { agentTapSettingsHash } from "./itemLink";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Check,
@@ -13,18 +12,7 @@ import {
 } from "lucide-react";
 import { languages, t, useLanguage, setLanguage, type Language } from "./i18n";
 import { localIdentity, pb } from "./api";
-import { crewApi, val, type Row, type ServerVersion } from "./crewApi";
-import {
-  agentActions,
-  allAgentsAction,
-  allAgentsActions,
-  resolveAgentTap,
-  tapActionLabel,
-  withAgentAction,
-  withAllAgents,
-  type TapAction,
-} from "./agentTap";
-import { homeAgents } from "./listSource";
+import { crewApi, type Row, type ServerVersion } from "./crewApi";
 import { saveSettings, showAllHelp, useReaderSettings } from "./sessionGuide";
 import { useColorScheme } from "./theme";
 import {
@@ -37,17 +25,13 @@ import "./settings.css";
 
 export type { ServerVersion } from "./crewApi";
 
-type Picker =
-  | { kind: "language" }
-  | { kind: "all" }
-  | { kind: "agent"; agent: Row };
+type Picker = { kind: "language" };
 
 export default function Settings({
-  agents,
   serverVersion,
   onSignOut,
 }: {
-  agents: Row[];
+  agents?: Row[];
   serverVersion: ServerVersion | null | undefined;
   onSignOut: () => void;
 }) {
@@ -61,13 +45,7 @@ export default function Settings({
   const [toastCount, setToastCount] = useState(0);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
-  const tapHeading = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
-    if (location.hash === agentTapSettingsHash) tapHeading.current?.focus();
-  }, []);
-
-  const tap = prefs.agentTap;
   const save = (patch: Parameters<typeof saveSettings>[0]) => {
     setError("");
     return saveSettings(patch).catch(() =>
@@ -114,61 +92,16 @@ export default function Settings({
 
   if (picker) {
     const back = () => setPicker(null);
-    if (picker.kind === "language")
-      return (
-        <PickerPage title={t("Language")} onBack={back}>
-          <Choices
-            label={t("Language")}
-            options={languages.map((l) => ({
-              value: l.code,
-              label: <span lang={l.code}>{l.name}</span>,
-            }))}
-            current={language}
-            onChoose={(value) => chooseLanguage(value as Language)}
-          />
-          {status}
-        </PickerPage>
-      );
-    if (picker.kind === "all")
-      return (
-        <PickerPage title={t("All agents")} onBack={back}>
-          <p className="text-xs text-[var(--pc-text-muted)] m-0">
-            {t("Agents without their own choice do this.")}
-          </p>
-          <Choices
-            label={t("All agents")}
-            options={allAgentsActions.map((action) => ({
-              value: action,
-              label: tapActionLabel(action),
-            }))}
-            current={allAgentsAction(tap)}
-            onChoose={(value) =>
-              void save({
-                agent_tap: withAllAgents(tap, value as TapAction),
-              })
-            }
-          />
-          {status}
-        </PickerPage>
-      );
-    const agent = agents.find((x) => x.id === picker.agent.id) ?? picker.agent;
     return (
-      <PickerPage title={val(agent, "name")} onBack={back}>
-        <p className="text-xs text-[var(--pc-text-muted)] m-0">
-          {t("Only actions already in this agent's menu.")}
-        </p>
+      <PickerPage title={t("Language")} onBack={back}>
         <Choices
-          label={val(agent, "name")}
-          options={agentActions(agent).map((action) => ({
-            value: action,
-            label: tapActionLabel(action),
+          label={t("Language")}
+          options={languages.map((l) => ({
+            value: l.code,
+            label: <span lang={l.code}>{l.name}</span>,
           }))}
-          current={resolveAgentTap(tap, agent)}
-          onChoose={(value) =>
-            void save({
-              agent_tap: withAgentAction(tap, agent.id, value as TapAction),
-            })
-          }
+          current={language}
+          onChoose={(value) => chooseLanguage(value as Language)}
         />
         {status}
       </PickerPage>
@@ -184,7 +117,6 @@ export default function Settings({
       : t("The owner on this computer"));
   const languageName =
     languages.find((l) => l.code === language)?.name ?? "English";
-  const listed = homeAgents(agents);
 
   return (
     <div className="crew-settings space-y-5">
@@ -264,53 +196,6 @@ export default function Settings({
             />
           </label>
         </div>
-      </section>
-
-      {/* Tapping an agent */}
-      <section
-        className="pc-card overflow-hidden"
-        aria-labelledby="crew-settings-tap"
-      >
-        <div className="p-5 sm:p-6 pb-4">
-          <h2
-            id="crew-settings-tap"
-            ref={tapHeading}
-            tabIndex={-1}
-            className="text-base font-semibold m-0"
-          >
-            {t("Tapping an agent")}
-          </h2>
-          <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0">
-            {t(
-              "What happens when you tap an agent on Home. A single agent can use a different action.",
-            )}
-          </p>
-        </div>
-        <ul className="divide-y divide-[var(--pc-border)] border-t border-[var(--pc-border)] m-0 p-0 list-none">
-          <li>
-            <SettingsRow
-              label={t("All agents")}
-              value={tapActionLabel(allAgentsAction(tap))}
-              onClick={() => setPicker({ kind: "all" })}
-            />
-          </li>
-        </ul>
-        {listed.length > 0 && (
-          <ul
-            className="divide-y divide-[var(--pc-border)] border-t border-[var(--pc-border)] m-0 p-0 list-none"
-            aria-label={t("Agents")}
-          >
-            {listed.map((agent) => (
-              <li key={agent.id}>
-                <SettingsRow
-                  label={val(agent, "name")}
-                  value={tapActionLabel(resolveAgentTap(tap, agent))}
-                  onClick={() => setPicker({ kind: "agent", agent })}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
       {/* Help */}

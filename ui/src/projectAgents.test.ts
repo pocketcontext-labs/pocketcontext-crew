@@ -1,14 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  agentKind,
+  agentInitials,
   claimAgent,
   claimLabel,
   claimOf,
   claimTitle,
   claimTool,
   copyText,
-  isBot,
-  webhookConfigured,
 } from "./projectAgents";
 import type { Row } from "./crewApi";
 afterEach(() => {
@@ -20,28 +18,11 @@ const row = (fields: Record<string, unknown>): Row => ({
   revision: 1,
   ...fields,
 });
-it("treats agents without a kind, or an unknown one, as webhook bots", () => {
-  expect(agentKind(row({}))).toBe("bot");
-  expect(agentKind(row({ kind: "robot" }))).toBe("bot");
-  expect(agentKind(row({ kind: "external" }))).toBe("external");
-  expect(agentKind(row({ kind: "human" }))).toBe("human");
-  expect(isBot(row({ kind: "external" }))).toBe(false);
-  expect(isBot(undefined)).toBe(true);
-});
-it("knows whether the webhook integration is set up", () => {
-  expect(webhookConfigured([])).toBe(false);
-  expect(webhookConfigured([row({ scope: "global", enabled: false })])).toBe(
-    false,
-  );
-  expect(
-    webhookConfigured([row({ scope: "legacy", url_configured: true })]),
-  ).toBe(false);
-  expect(
-    webhookConfigured([row({ scope: "global", url_configured: true })]),
-  ).toBe(true);
-  expect(webhookConfigured([row({ scope: "global", enabled: true })])).toBe(
-    true,
-  );
+it("derives shortest unambiguous initials from agent names", () => {
+  const agents = [row({ name: "Research" }), row({ name: "Review" }), row({ name: "Sales" })];
+  expect(agentInitials("Sales", agents)).toBe("S");
+  expect(agentInitials("Research", agents)).toBe("Res");
+  expect(agentInitials("Content", agents)).toBe("C");
 });
 it("reads the claim, showing a live claim whose lease passed as expired", () => {
   const now = Date.parse("2026-11-12T10:00:00Z");

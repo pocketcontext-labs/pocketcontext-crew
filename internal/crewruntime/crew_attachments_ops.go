@@ -56,15 +56,12 @@ var (
 		"artifact": {"body"},
 	}
 	attachSettingsFields = []string{
-		"session_guide_off",
 		"language",
-		"agent_tap",
 		"hidden_help",
 		"instance_line_visible",
 		"instance_line_color",
 	}
 	attachLanguages = []string{"", "en", "de", "it"}
-	attachTapAgent  = []string{"open_agent", "show_tasks", "copy_prompt"}
 	attachParentCol = map[string]string{
 		"task":     "crew_tasks",
 		"note":     "crew_notes",
@@ -100,49 +97,6 @@ func attachOnlyKeys(o map[string]any, allowed []string) error {
 	return nil
 }
 
-func attachValidateAgentTap(app core.App, value any) (map[string]any, error) {
-	if value == nil {
-		return map[string]any{}, nil
-	}
-	m, ok := asMap(value)
-	if !ok {
-		return nil, badRequestErr("agent_tap must be an object {all, agents}")
-	}
-	if err := attachOnlyKeys(m, []string{"all", "agents"}); err != nil {
-		return nil, err
-	}
-	out := map[string]any{}
-	if hasKey(m, "all") {
-		allVal, ok := asString(m["all"])
-		if !ok || !slices.Contains(attachTapAgent, allVal) {
-			return nil, badRequestErr("agent_tap.all must be open_agent, show_tasks or copy_prompt")
-		}
-		out["all"] = allVal
-	}
-	if hasKey(m, "agents") {
-		agents, ok := asMap(m["agents"])
-		if !ok {
-			return nil, badRequestErr("agent_tap.agents must be an object of agent id to action")
-		}
-		if len(agents) > attachMaxTapAgents {
-			return nil, badRequestErr(fmt.Sprintf("agent_tap.agents has more than %d agents", attachMaxTapAgents))
-		}
-		outAgents := map[string]any{}
-		for id, v := range agents {
-			act, ok := asString(v)
-			if !ok || !slices.Contains(attachTapAgent, act) {
-				return nil, badRequestErr("agent_tap.agents values must be open_agent, show_tasks or copy_prompt")
-			}
-			if !reCrewRecordID.MatchString(id) || findRecordOrNil(app, "crew_agents", id) == nil {
-				return nil, badRequestErr("Unknown agent in agent_tap: " + id)
-			}
-			outAgents[id] = act
-		}
-		out["agents"] = outAgents
-	}
-	return out, nil
-}
-
 func attachValidateHiddenHelp(value any) ([]string, error) {
 	if value == nil {
 		return []string{}, nil
@@ -173,10 +127,6 @@ func attachStoredHelp(s *core.Record) []any {
 
 func attachStoredMCPRedirectExceptions(s *core.Record) []any {
 	return recordJSONSlice(s, "mcp_redirect_exceptions")
-}
-
-func attachStoredTap(s *core.Record) map[string]any {
-	return recordJSONMap(s, "agent_tap")
 }
 
 func attachGet(app core.App, collection string, id any) (*core.Record, error) {
@@ -1088,11 +1038,6 @@ func attachmentsHandle(app core.App, e *core.RequestEvent, b map[string]any, act
 		if !hasAny {
 			return nil, badRequestErr("Send at least one reader preference")
 		}
-		if hasKey(d, "session_guide_off") {
-			if _, ok := asBool(d["session_guide_off"]); !ok {
-				return nil, badRequestErr("session_guide_off must be true or false")
-			}
-		}
 		if hasKey(d, "instance_line_visible") {
 			if _, ok := asBool(d["instance_line_visible"]); !ok {
 				return nil, badRequestErr("instance_line_visible must be true or false")
@@ -1110,13 +1055,6 @@ func attachmentsHandle(app core.App, e *core.RequestEvent, b map[string]any, act
 				return nil, badRequestErr(`language must be "", "en", "de" or "it"`)
 			}
 		}
-		var tap map[string]any
-		if hasKey(d, "agent_tap") {
-			tap, err = attachValidateAgentTap(app, d["agent_tap"])
-			if err != nil {
-				return nil, err
-			}
-		}
 		var help []string
 		if hasKey(d, "hidden_help") {
 			help, err = attachValidateHiddenHelp(d["hidden_help"])
@@ -1129,11 +1067,6 @@ func attachmentsHandle(app core.App, e *core.RequestEvent, b map[string]any, act
 				return nil, err
 			}
 			changes := map[string]any{}
-			if hasKey(d, "session_guide_off") {
-				v := boolField(d, "session_guide_off")
-				changes["session_guide_off"] = map[string]any{"old": s.GetBool("session_guide_off"), "new": v}
-				s.Set("session_guide_off", v)
-			}
 			if hasKey(d, "instance_line_visible") {
 				v := boolField(d, "instance_line_visible")
 				changes["instance_line_visible"] = map[string]any{"old": s.GetBool("instance_line_visible"), "new": v}
@@ -1148,10 +1081,6 @@ func attachmentsHandle(app core.App, e *core.RequestEvent, b map[string]any, act
 				lang := strField(d, "language")
 				changes["language"] = map[string]any{"old": s.GetString("language"), "new": lang}
 				s.Set("language", lang)
-			}
-			if hasKey(d, "agent_tap") {
-				changes["agent_tap"] = map[string]any{"old": attachStoredTap(s), "new": tap}
-				s.Set("agent_tap", tap)
 			}
 			if hasKey(d, "hidden_help") {
 				changes["hidden_help"] = map[string]any{"old": attachStoredHelp(s), "new": help}

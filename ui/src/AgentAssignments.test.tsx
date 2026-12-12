@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import AgentAssignments from "./AgentAssignments";
 import { crewApi } from "./crewApi";
@@ -8,7 +8,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("shows the latest saved step and allows an explicit choice only for available work", async () => {
+it("shows the latest saved step and lists available, waiting, and claimed work", async () => {
   const task = {
     id: "ready0000000001",
     revision: 1,
@@ -31,12 +31,10 @@ it("shows the latest saved step and allows an explicit choice only for available
   expect(
     await screen.findByText("Alberto chose the short version."),
   ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Weekly summary" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Calendar" })).toBeVisible();
   expect(screen.getByText(/On hold/)).toBeVisible();
   expect(screen.getByText(/Claimed by Build/)).toBeVisible();
-  expect(screen.getAllByRole("radio")).toHaveLength(1);
-  fireEvent.click(screen.getByRole("radio", { name: "Choose Weekly summary" }));
-  expect(screen.getByText(/I choose task ready0000000001/)).toBeVisible();
   expect(writes).not.toHaveBeenCalled();
 });
 
@@ -57,5 +55,5 @@ it("groups current claims by exact session and returns expired leases to the rem
   const secondGroup = group(screen.getByRole("heading", { name: "Claimed by " + second }));
   expect(secondGroup.getAllByRole("link")).toHaveLength(1);
   expect(secondGroup.getByRole("link", { name: "Second" })).toBeVisible();
-  expect(screen.getByRole("radio", { name: "Choose Expired" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Expired" })).toBeVisible();
 });

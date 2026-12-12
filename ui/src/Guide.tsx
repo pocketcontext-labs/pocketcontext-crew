@@ -182,55 +182,47 @@ export default function Guide() {
         aria-labelledby="guide-sessions"
       >
         <h2 id="guide-sessions" className="text-base font-semibold m-0">
-          {t("Project agents and coding sessions")}
+          {t("Using your agents in chat")}
         </h2>
         <ul className="space-y-2.5 text-sm text-[var(--pc-text-muted)] m-0 pl-5 list-disc">
           <li>
             <strong className="text-[var(--pc-text)]">
-              {t("One agent per project.")}
+              {t("Connect your AI app once.")}
             </strong>{" "}
             {t(
-              "Create an agent and name it after the project. You can start it in a connected chat.",
+              "Add Crew’s MCP address in Claude, ChatGPT, Gemini or your AI app. After that, you never need to copy agent instructions out of Crew.",
             )}
           </li>
           <li>
             <strong className="text-[var(--pc-text)]">
-              {t("Its queue is its Ready tasks.")}
+              {t("In a new chat:")}
             </strong>{" "}
             {t(
-              "Assign tasks to it and set them Ready; those are what its sessions work on.",
+              "Simply say “Work as <Name>” (in any language). The chat reads the agent’s identity, notes and tasks directly from Crew.",
             )}
           </li>
           <li>
             <strong className="text-[var(--pc-text)]">
-              {t("Start a session from its card.")}
+              {t("In a permanent chat, Project or Bot:")}
             </strong>{" "}
             {t(
-              "Copy the instructions from the agent card and paste them into a chat connected to Crew. Open the card menu to see the steps again.",
+              "Tell it once to act as that Crew agent and read its identity from Crew. Every update you save in Crew takes effect automatically.",
             )}
           </li>
           <li>
             <strong className="text-[var(--pc-text)]">
-              {t("Its instructions are saved in Crew.")}
+              {t("Every change keeps history.")}
             </strong>{" "}
             {t(
-              "Open Show full instructions to edit them by hand, see their history or restore the default. To change more than a line, use Rewrite with an agent: it copies a prompt for an agent conversation that saves only after you approve.",
+              "Open any agent’s History tab to inspect or restore earlier versions of its identity.",
             )}
           </li>
           <li>
             <strong className="text-[var(--pc-text)]">
-              {t("A session claims one task for 2 hours.")}
+              {t("Optional automatic wake-ups.")}
             </strong>{" "}
             {t(
-              "It renews the claim while it works, and a second session can't take the same task.",
-            )}
-          </li>
-          <li>
-            <strong className="text-[var(--pc-text)]">
-              {t("An expired claim can be released.")}
-            </strong>{" "}
-            {t(
-              "If a session stops, its task shows Claim expired. Open it and use Release claim to put it back in To do.",
+              "If you use Grok Bots, you can configure webhook wake-ups in Connect → Advanced & automation so Ready tasks wake mapped bots automatically.",
             )}
           </li>
         </ul>

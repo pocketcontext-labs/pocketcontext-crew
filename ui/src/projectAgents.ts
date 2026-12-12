@@ -2,56 +2,27 @@ import { val, type Row } from "./crewApi";
 import { t } from "./i18n";
 import { formatDuration, formatExact, parseInstant } from "./relativeTime";
 
-/**
- * How an agent is started: a webhook-woken bot, a project agent whose coding
- * sessions the owner starts in a terminal, or a person. Agents saved before
- * kinds existed are bots.
- */
-export type AgentKind = "bot" | "external" | "human";
-export const agentKinds: AgentKind[] = ["bot", "external", "human"];
-export const agentKind = (agent: Row | undefined): AgentKind => {
-  const kind = val(agent, "kind");
-  return kind === "external" || kind === "human" ? kind : "bot";
-};
-/** Only bots are woken by webhook, so only bots have bot mappings. */
-export const isBot = (agent: Row | undefined) => agentKind(agent) === "bot";
-/** Existing external roles are owner-started in Crew's single-owner agent directory. */
-export const canStartChat = (agent: Row | undefined) =>
-  !!agent && !agent.archived && agentKind(agent) !== "human";
-// The tables below hold English, translated with t() where they render
-// (catalog: pages.ts lists every value).
-export const agentKindChoices: Record<AgentKind, string> = {
-  bot: "Webhook (bot)",
-  external: "I start it myself (no webhook)",
-  human: "Person",
-};
-/** The muted suffix after an agent's name in the board filter. */
-export const agentKindSuffix: Record<AgentKind, string> = {
-  bot: "",
-  external: " · manual",
-  human: " · person",
-};
-/**
- * Whether the global webhook integration has been set up, so a new agent
- * defaults to a webhook bot rather than a manually started one.
- */
-export const webhookConfigured = (configs: Row[]) => {
-  const global = configs.find((x) => x.scope === "global");
-  return (
-    !!global &&
-    (global.enabled === true ||
-      global.url_configured === true ||
-      global.secret_configured === true)
-  );
-};
+export function agentInitials(name: string, agents: Row[]) {
+  const letters = name.trim();
+  const others = agents
+    .map((agent) => val(agent, "name").trim().toLowerCase())
+    .filter((other) => other !== letters.toLowerCase());
+  for (let size = 1; size < 3; size++) {
+    const prefix = letters.slice(0, size).toLowerCase();
+    if (!others.some((other) => other.startsWith(prefix)))
+      return letters.slice(0, size);
+  }
+  return letters.slice(0, 3);
+}
 
-/** A task's claim by a coding session; `until` is ISO UTC. */
+/** A task's claim by a coding or chat session; `until` is ISO UTC. */
 export type Claim = {
   state: "" | "live" | "expired";
   by: string;
   until: string;
   started: string;
 };
+
 /**
  * The server derives `claim_state`; a live claim whose lease has passed since
  * the last refresh already shows as expired.
@@ -65,15 +36,18 @@ export function claimOf(task: Row | undefined, now = Date.now()): Claim {
   if (state === "live" && end && end.getTime() <= now) state = "expired";
   return { state, by, until, started: val(task, "claimed_at") };
 }
+
 /** The coding tool named in `claimed_by`, if any. */
 export const claimTool = (claim: Claim) =>
   claim.by
     .split(" · ")
     .find((part) => /^(Codex|Claude Code|Antigravity)$/i.test(part.trim()))
     ?.trim() || "";
+
 /** Reassignment does not transfer a claim. Show the holder's reported name. */
 export const claimAgent = (claim: Claim) =>
   claim.by.split(" · ")[0].trim() || t("a session");
+
 /**
  * The claim with exact local times, for a tooltip and Copy details:
  * "Claimed by … · Started Nov 17, 2026, 1:18 PM · Until … · Claim expired".
@@ -93,6 +67,7 @@ export const claimTitle = (claim: Claim) =>
   ]
     .filter(Boolean)
     .join(" · ");
+
 /** A card chip: "Claude Code · 1 h 40 m left", or "Claim expired". */
 export function claimLabel(claim: Claim, now = Date.now()) {
   if (claim.state === "expired") return t("Claim expired");

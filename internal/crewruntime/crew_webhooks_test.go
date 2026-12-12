@@ -129,26 +129,24 @@ func configureWebhookFixture(t *testing.T, a *testApp, agent map[string]any, pro
 	return a, config, tr, delivery
 }
 
-func TestAgentChatStartReflectsRouting(t *testing.T) {
+func TestAgentWebhookActiveReflectsRouting(t *testing.T) {
 	a, config, task, _ := webhookFixture(t)
 	mapped := task.GetString("assigned_agent")
-	checkStart := func(id any, expected string) {
+	checkActive := func(id any, expected bool) {
 		t.Helper()
 		result := crewPost(t, a, "/api/crew/read", map[string]any{
-			"collection": "agents", "id": id, "fields": []string{"chat_start"},
+			"collection": "agents", "id": id, "fields": []string{"webhook_active"},
 		}, 200)
 		items := crewItems(t, result)
-		if len(items) != 1 || items[0]["chat_start"] != expected {
-			t.Fatalf("chat_start for %v: got %v, want %q", id, items, expected)
+		if len(items) != 1 || items[0]["webhook_active"] != expected {
+			t.Fatalf("webhook_active for %v: got %v, want %v", id, items, expected)
 		}
 	}
-	checkStart(mapped, "webhook")
-	for kind, expected := range map[string]string{"bot": "manual", "external": "manual", "human": ""} {
-		agent := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Synthetic " + kind, "kind": kind})
-		checkStart(agent["id"], expected)
-	}
+	checkActive(mapped, true)
+	unmapped := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Synthetic unmapped"})
+	checkActive(unmapped["id"], false)
 	webhookOperation(t, a, "webhook.disable", config.Id, config.GetInt("revision"), map[string]any{}, "")
-	checkStart(mapped, "manual")
+	checkActive(mapped, false)
 }
 
 func TestWebhookSimulatorOnlyInOptedInLocalUIDev(t *testing.T) {

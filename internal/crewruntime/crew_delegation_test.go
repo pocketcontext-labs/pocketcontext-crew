@@ -8,7 +8,7 @@ import (
 func TestDelegationRecipientReplies(t *testing.T) {
 	a := newTestApp(t)
 	makeAgent := func(name string) string {
-		return crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": name, "kind": "external"}, 200)["id"].(string)
+		return crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": name}, 200)["id"].(string)
 	}
 	coordinator, recipient := makeAgent("Synthetic coordinator"), makeAgent("Synthetic recipient")
 	parent := newTask(t, a, map[string]any{"title": "Group question", "readiness": "ready", "assigned_agent": coordinator})["id"].(string)

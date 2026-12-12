@@ -107,13 +107,13 @@ func crewStarterSetup(
 			}
 			agentID = existing.Id
 		} else {
-			brief := fmt.Sprintf(
-				"Read relevant notes before work. Maintain %s; request changes elsewhere through tasks. Record progress in tasks and save durable decisions and findings only. Submit drafts for human review. The owner performs external actions.",
-				bucketName,
+			instructions := fmt.Sprintf(
+				"You are %s. Focus on: %s\n\nRead relevant notes in %s before starting. Keep your work clear and concise, save durable decisions and findings in %s, and submit drafts for owner approval before anything is shared or sent.",
+				role.name, role.purpose, bucketName, bucketName,
 			)
 			res, err := subCall("agent.create", "", 0, map[string]any{
-				"name":  role.name,
-				"brief": brief,
+				"name":         role.name,
+				"instructions": instructions,
 			})
 			if err != nil {
 				return nil, err

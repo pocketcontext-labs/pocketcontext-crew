@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import {
   crewApi,
+  val,
   type ConnectedApp,
   type ConnectionState,
   type Row,
@@ -19,6 +20,7 @@ import Help from "./Help";
 import { t } from "./i18n";
 import { viewHashes, type ConnectSection } from "./itemLink";
 import { RelativeTime } from "./relativeTime";
+import UseInChat from "./UseInChat";
 import WebhookStatus from "./WebhookStatus";
 import { Button, Switch } from "./components/ui/primitives";
 import { toast } from "./components/ui/toast";
@@ -51,7 +53,7 @@ function CopyBox({ value, label }: { value: string; label: string }) {
         onClick={() => void handleCopy()}
       >
         {copied ? <Check size={14} /> : <Copy size={14} />}
-        {copied ? "Copied" : "Copy"}
+        {copied ? t("Copied") : t("Copy")}
       </Button>
     </div>
   );
@@ -81,18 +83,11 @@ export function ConnectionPending({
   return null;
 }
 
-function BriefLink() {
-  return (
-    <a
-      href={viewHashes.agents}
-      className="inline-block text-sm font-medium text-[var(--pc-accent)] hover:underline mt-1"
-    >
-      {t("Open agent briefs")}
-    </a>
-  );
-}
-
-function ConnectedApps() {
+function ConnectedApps({
+  onCount,
+}: {
+  onCount?: (count: number) => void;
+}) {
   const [apps, setApps] = useState<ConnectedApp[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -104,18 +99,18 @@ function ConnectedApps() {
       .connectedApps()
       .then((list) => {
         setApps(list);
+        onCount?.(list.length);
         setError("");
       })
       .catch(() =>
-        setError(
-          t("Could not load connected apps. Refresh to try again."),
-        ),
+        setError(t("Could not load connected apps. Refresh to try again.")),
       )
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const revoke = async (app: ConnectedApp) => {
@@ -149,7 +144,7 @@ function ConnectedApps() {
           <h2 className="text-base font-semibold m-0">{t("Connected apps")}</h2>
           <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] mt-0.5 mb-0">
             {t(
-              "These apps can read and change notes and tasks, and request your review. They decide a review only when you ask them to in the conversation.",
+              "These apps can read your agents, notes and tasks, and send drafts for your approval.",
             )}
           </p>
         </div>
@@ -306,10 +301,10 @@ function MCPRedirectExceptions() {
       aria-label={t("Native desktop clients")}
     >
       <div>
-        <h2 className="text-base font-semibold m-0">
+        <h3 className="text-sm font-semibold m-0">
           {t("Native desktop clients")}
-        </h2>
-        <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] mt-0.5 mb-0">
+        </h3>
+        <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0">
           {t(
             "Some desktop apps use a private callback URI instead of localhost or HTTPS. Turn on only the clients you use.",
           )}
@@ -401,9 +396,13 @@ function MCPRedirectExceptions() {
 function RemoteSteps({
   url,
   copyEndpoint,
+  exampleAgent,
+  onConnectedCount,
 }: {
   url: string;
   copyEndpoint: ReactNode;
+  exampleAgent: string;
+  onConnectedCount: (count: number) => void;
 }) {
   return (
     <div className="space-y-6">
@@ -415,12 +414,14 @@ function RemoteSteps({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold m-0">
-                {t("Add this address to your agent platform")}
+                {t("Step 1: Connect your AI app")}
               </h2>
               <Help topic="mcp" />
             </div>
             <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] mt-0.5 mb-0">
-              {t("Use it wherever your platform asks for an MCP server.")}
+              {t(
+                "Add this MCP address once in Claude, ChatGPT, Gemini or another AI app, then approve the connection when asked.",
+              )}
             </p>
           </div>
         </div>
@@ -431,37 +432,26 @@ function RemoteSteps({
           </code>
           {copyEndpoint}
         </div>
-
-        <ol className="space-y-3 text-sm list-decimal list-inside text-[var(--pc-text)] m-0">
-          <li>
-            <strong className="font-medium">
-              {t("Approve the connection")}
-            </strong>{" "}
-            —{" "}
-            {t(
-              "Your platform sends you here to sign in. Approve it with your owner account.",
-            )}
-          </li>
-          <li>
-            <strong className="font-medium">
-              {t("Give each agent its brief")}
-            </strong>{" "}
-            —{" "}
-            {t(
-              "Paste each brief into your platform. Crew doesn't run agents: scheduling and execution stay on your platform.",
-            )}{" "}
-            <BriefLink />
-          </li>
-        </ol>
       </section>
 
-      <ConnectedApps />
-      <MCPRedirectExceptions />
+      <ConnectedApps onCount={onConnectedCount} />
+
+      <section className="pc-card p-4 sm:p-6 space-y-4">
+        <UseInChat name={exampleAgent} />
+        <p className="text-xs text-[var(--pc-text-muted)] m-0">
+          <a
+            href={viewHashes.agents}
+            className="font-medium text-[var(--pc-accent)] hover:underline"
+          >
+            {t("Open Agents to view or edit their identities")}
+          </a>
+        </p>
+      </section>
     </div>
   );
 }
 
-function LocalSteps() {
+function LocalSteps({ exampleAgent }: { exampleAgent: string }) {
   return (
     <div className="space-y-6">
       <section className="pc-card p-4 sm:p-6 space-y-5">
@@ -487,27 +477,7 @@ function LocalSteps() {
           {t("On Windows, the program is pocketcontext-crew.exe.")}
         </p>
 
-        <ol className="space-y-2.5 text-sm list-decimal list-inside text-[var(--pc-text)] m-0">
-          <li>
-            <strong className="font-medium">
-              {t("Ask your agent to use Crew")}
-            </strong>{" "}
-            —{" "}
-            {t(
-              "There is no address to add. Your agent uses Crew with your owner access. It decides a review only when you ask it to in the conversation.",
-            )}
-          </li>
-          <li>
-            <strong className="font-medium">
-              {t("Give each agent its brief")}
-            </strong>{" "}
-            —{" "}
-            {t(
-              "Paste each brief into your coding agent. Crew doesn't run agents: you start them yourself.",
-            )}{" "}
-            <BriefLink />
-          </li>
-        </ol>
+        <UseInChat name={exampleAgent} />
 
         <details className="pt-3 border-t border-[var(--pc-border)] space-y-2">
           <summary className="text-sm font-medium cursor-pointer select-none">
@@ -560,6 +530,19 @@ export default function Connect({
   onSectionShown?: () => void;
 }) {
   const local = connection.kind === "local";
+  const [, setConnectedCount] = useState<number | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(
+    section === "integration" || section === "files",
+  );
+  const firstActive = agents.find((a) => !a.archived);
+  const exampleAgent = val(firstActive, "name") || "Learn";
+
+  useEffect(() => {
+    if (section === "integration" || section === "files") {
+      setAdvancedOpen(true);
+    }
+  }, [section]);
+
   useEffect(() => {
     if (section !== "files") return;
     const target = document.getElementById(fileSettingsId);
@@ -578,40 +561,59 @@ export default function Connect({
     <div className="space-y-6">
       <ConnectionPending connection={connection} />
       {connection.kind === "mcp" && (
-        <RemoteSteps url={connection.url} copyEndpoint={copyEndpoint} />
-      )}
-      {local && <LocalSteps />}
-
-      <section className="pc-card p-4 sm:p-6 space-y-3">
-        <div className="flex items-center gap-2">
-          <h2 className="text-base font-semibold m-0">
-            {t("Optional: wake agents automatically")}
-          </h2>
-          <Help topic="wake-ups" />
-        </div>
-        <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] m-0">
-          {local
-            ? t(
-                "Wake-ups are meant for cloud bots. Without a domain, a woken cloud bot can't answer.",
-              )
-            : t(
-                "Without this, agents only act when your platform runs them. With it, Crew tells them when work is ready.",
-              )}
-        </p>
-        <WebhookStatus
-          agents={agents}
-          onAgentsChanged={onAgentsChanged}
-          tasks={tasks}
-          collapsible
-          focusSetup={section === "integration"}
-          onSetupFocused={onSectionShown}
-          mcpUrl={connection.kind === "mcp" ? connection.url : null}
+        <RemoteSteps
+          url={connection.url}
+          copyEndpoint={copyEndpoint}
+          exampleAgent={exampleAgent}
+          onConnectedCount={setConnectedCount}
         />
-      </section>
+      )}
+      {local && <LocalSteps exampleAgent={exampleAgent} />}
 
-      <div className="pc-card p-4 sm:p-6">
-        <FileSettings tasks={tasks} notes={notes} />
-      </div>
+      <details
+        open={advancedOpen}
+        onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
+        className="space-y-4"
+      >
+        <summary className="text-sm font-semibold cursor-pointer select-none text-[var(--pc-text)] px-1">
+          {t("Advanced & automation (Webhooks, desktop clients, files)")}
+        </summary>
+
+        <div className="space-y-6 pt-2">
+          <section className="pc-card p-4 sm:p-6 space-y-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold m-0">
+                {t("Optional: wake agents automatically")}
+              </h2>
+              <Help topic="wake-ups" />
+            </div>
+            <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] m-0">
+              {local
+                ? t(
+                    "Wake-ups are meant for cloud bots. Without a domain, a woken cloud bot can't answer.",
+                  )
+                : t(
+                    "Without this, agents act when you talk to them in chat. With it, Crew wakes your Grok bots automatically when a Ready task arrives.",
+                  )}
+            </p>
+            <WebhookStatus
+              agents={agents}
+              onAgentsChanged={onAgentsChanged}
+              tasks={tasks}
+              collapsible
+              focusSetup={section === "integration"}
+              onSetupFocused={onSectionShown}
+              mcpUrl={connection.kind === "mcp" ? connection.url : null}
+            />
+          </section>
+
+          {connection.kind === "mcp" && <MCPRedirectExceptions />}
+
+          <div className="pc-card p-4 sm:p-6">
+            <FileSettings tasks={tasks} notes={notes} />
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

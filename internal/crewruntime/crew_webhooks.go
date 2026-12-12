@@ -360,11 +360,11 @@ func webhookEligible(app core.App, d, c *core.Record) bool {
 	if payload["event_type"] == "webhook.test" {
 		return !r.GetBool("paused")
 	}
-	if r.GetBool("paused") || !c.GetBool("enabled") || agent.GetBool("startup_disabled") {
+	if r.GetBool("paused") || !c.GetBool("enabled") {
 		return false
 	}
 	mapping, err := app.FindFirstRecordByFilter("crew_webhook_mappings", "agent = {:agent}", dbx.Params{"agent": d.GetString("agent")})
-	if err != nil || mapping.GetString("bot_ref") == "" || payload["mapping_revision"] != float64(mapping.GetInt("revision")) || payload["recipient_bot_ref"] != mapping.GetString("bot_ref") || payload["dispatcher_agent_id"] != c.GetString("agent") {
+	if err != nil || !mapping.GetBool("enabled") || mapping.GetString("bot_ref") == "" || payload["mapping_revision"] != float64(mapping.GetInt("revision")) || payload["recipient_bot_ref"] != mapping.GetString("bot_ref") || payload["dispatcher_agent_id"] != c.GetString("agent") {
 		return false
 	}
 	var subscriptions []string

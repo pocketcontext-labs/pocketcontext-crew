@@ -125,7 +125,7 @@ func TestStableHoldAndClaimStart(t *testing.T) {
 	if task["held_since"] == "" || task["readiness"] != "waiting" {
 		t.Fatal("automatic hold has no timestamp", task)
 	}
-	agent := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Implement", "kind": "external"})
+	agent := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Implement"})
 	claimable := newTask(t, a, map[string]any{"assigned_agent": agent["id"], "readiness": "ready"})
 	cid := claimable["id"].(string)
 	claimed := crewWrite(t, a, true, "task.claim", cid, taskRevision(t, a, cid), map[string]any{"assigned_agent": agent["id"]}, 200)
@@ -181,7 +181,7 @@ func TestReviewOptionsRequireActiveOwnEvidence(t *testing.T) {
 
 func TestReviewChoicesMigrationPreservesLegacyTimes(t *testing.T) {
 	a := newTestApp(t)
-	agent := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Migration coder", "kind": "external"})
+	agent := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Migration coder"})
 	task := newTask(t, a, map[string]any{"assigned_agent": agent["id"], "readiness": "ready"})
 	id := task["id"].(string)
 	crewWrite(t, a, true, "task.claim", id, taskRevision(t, a, id), map[string]any{"assigned_agent": agent["id"]}, 200)

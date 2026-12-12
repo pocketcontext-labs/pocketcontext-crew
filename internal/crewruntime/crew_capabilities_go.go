@@ -112,7 +112,7 @@ func capabilitiesExecutionSubset(doc map[string]any) map[string]any {
 		ops[name] = op
 	}
 	if beginOp, ok := asMap(ops["execution.begin"]); ok {
-		beginOp["returns"] = "Execution record with next_step self_work|handoff|work|reconcile, execution proof {id,worker_id,fence}, task_context, recipient_agent_id, recipient_bot_ref, dispatcher_agent_id. Fresh work/self_work include agent_context {agent_id,name,brief,workflow,revision,execution_guidance}. Follow execution_guidance over manual claim instructions. Handoff and reconcile omit agent_context; replays return reconcile without proof."
+		beginOp["returns"] = "Execution record with next_step self_work|handoff|work|reconcile, execution proof {id,worker_id,fence}, task_context, recipient_agent_id, recipient_bot_ref, dispatcher_agent_id. Fresh work/self_work include agent_context {agent_id,name,instructions,revision,execution_guidance}. Follow execution_guidance over manual claim instructions. Handoff and reconcile omit agent_context; replays return reconcile without proof."
 	}
 	for _, action := range []string{"prepare", "parent", "sent", "ack"} {
 		if bridgeOp, ok := asMap(ops["webhook.bridge."+action]); ok {

@@ -145,21 +145,19 @@ it("selects one dispatcher via global configuration without updating credentials
   );
   expect(crewApi.write).toHaveBeenCalledTimes(1);
 });
-it("promotes only the selected active manual agent when choosing the first dispatcher", async () => {
+it("lets any active agent be chosen as the dispatcher and excludes archived agents", async () => {
   config.agent = "";
-  const manual = { id: "repo", name: "Build", kind: "external", revision: 7 };
+  const active = { id: "repo", name: "Build", revision: 7 };
   const roster = [
-    manual,
-    { ...manual, id: "learn", name: "Learn" },
-    { ...manual, id: "person", name: "Reviewer", kind: "human" },
-    { ...manual, id: "archived", name: "Archived", archived: true },
+    active,
+    { ...active, id: "learn", name: "Learn" },
+    { ...active, id: "archived", name: "Archived", archived: true },
   ];
   const reloadAgents = vi.fn();
-  const { rerender } = render(<WebhookStatus agents={roster} onAgentsChanged={reloadAgents} />);
+  render(<WebhookStatus agents={roster} onAgentsChanged={reloadAgents} />);
   const choice = await screen.findByRole("combobox", { name: "Crew dispatcher" });
   await waitFor(() => expect(choice).toBeEnabled());
   expect(within(choice).getAllByRole("option").map(o => o.textContent)).toEqual(["Choose an agent", "Build", "Learn"]);
-  expect(screen.getByText(/Choosing a manually started agent/)).toBeVisible();
   vi.mocked(crewApi.write).mockImplementationOnce(async () => {
     fixtures.webhook_configs = [{ ...config, agent: "repo", revision: 5 }];
     return fixtures.webhook_configs[0];
@@ -167,16 +165,9 @@ it("promotes only the selected active manual agent when choosing the first dispa
   fireEvent.change(choice, { target: { value: "repo" } });
   await waitFor(() => expect(reloadAgents).toHaveBeenCalledOnce());
   expect(crewApi.write).toHaveBeenCalledExactlyOnceWith(
-    "webhook.integration.update", { agent: "repo", promote_external_revision: 7 },
+    "webhook.integration.update", { agent: "repo" },
     config, "", { idempotency_key: expect.any(String) },
   );
-  rerender(<WebhookStatus agents={[{ ...manual, kind: "bot", revision: 8 }, ...roster.slice(1)]} onAgentsChanged={reloadAgents} />);
-  await waitFor(() => expect(screen.queryByText(/Choosing a manually started agent/)).toBeNull());
-  const step = screen.getByRole("button", { name: /Choose your dispatcher/ });
-  if (step.getAttribute("aria-expanded") === "false") fireEvent.click(step);
-  const saved = screen.getByRole("combobox", { name: "Crew dispatcher" });
-  expect(saved).toHaveValue("repo");
-  expect(within(saved).queryByRole("option", { name: "Learn" })).toBeNull();
 });
 
 it("creates a recipient mapping with an explicit zero revision", async () => {
@@ -875,7 +866,7 @@ it("keeps the setup-collapsed button for an unconfigured install", async () => {
   fireEvent.click(
     await screen.findByRole("button", { name: "Set up automatic wake-ups" }),
   );
-  expect(screen.getByText(/choose “Copy startup prompt”/)).toBeVisible();
+  expect(screen.getByText(/Connect your Crew MCP address in Grok/)).toBeVisible();
   expect(screen.getByRole("link", { name: "Open Agents" })).toHaveAttribute("href", "#/agents");
   expect(screen.getByRole("heading", { name: "Grok setup" })).toBeVisible();
 });
@@ -1167,30 +1158,22 @@ it("shows no wake list when nothing is overdue or bridges cannot be read", async
   expect(screen.queryByRole("region", { name: "Wakes not received" })).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 });
-it("leaves agents started manually and people out of bot mappings and their warnings", async () => {
+it("includes all active agents and excludes archived agents from bot mappings", async () => {
   completeSetup();
-  const withOthers: Row[] = [
+  const withArchived: Row[] = [
     ...agents,
-    { id: "repo", revision: 1, name: "synthetic-repo", kind: "external" },
-    { id: "person", revision: 1, name: "Reviewer", kind: "human" },
+    { id: "archived", revision: 1, name: "Retired", archived: true },
   ];
-  render(<WebhookStatus agents={withOthers} />);
+  render(<WebhookStatus agents={withArchived} />);
   await screen.findByRole("heading", { name: "Grok setup" });
   await waitFor(() =>
     expect(screen.queryByText("Loading integration…")).toBeNull(),
   );
-  // Setup stays complete: only the two bots need mappings.
   expect(
     screen.getByText("Automatic wake-ups: on").parentElement,
   ).toHaveTextContent("Automatic wake-ups: on · 2 of 2 agents mapped");
   fireEvent.click(screen.getByRole("button", { name: "Review setup" }));
   fireEvent.click(screen.getByText("Advanced settings and recovery"));
   expect(screen.getByRole("form", { name: "Learn routing" })).toBeInTheDocument();
-  expect(screen.queryByRole("form", { name: "synthetic-repo routing" })).toBeNull();
-  expect(screen.queryByRole("form", { name: "Reviewer routing" })).toBeNull();
-  expect(screen.queryByText(/Not mapped/)).toBeNull();
-  expect(screen.queryByText(/Unmapped agents/)).toBeNull();
-  expect(
-    screen.queryByRole("option", { name: "synthetic-repo" }),
-  ).toBeNull();
+  expect(screen.queryByRole("form", { name: "Retired routing" })).toBeNull();
 });

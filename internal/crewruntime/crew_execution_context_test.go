@@ -6,31 +6,28 @@ import (
 	"testing"
 )
 
-func TestBeginReturnsRecipientWorkflowOnlyToNewWorker(t *testing.T) {
+func TestBeginReturnsRecipientInstructionsOnlyToNewWorker(t *testing.T) {
 	a, dispatcher, _, _ := webhookFixture(t)
-	agent := webhookOperation(t, a, "agent.create", "", 0, map[string]any{"name": "Synthetic analyst", "brief": "Initial private role"}, "")
+	agent := webhookOperation(t, a, "agent.create", "", 0, map[string]any{"name": "Synthetic analyst", "instructions": "Initial private instructions"}, "")
 	id := agent["id"].(string)
-	webhookOperation(t, a, "webhook.mapping.update", "", 0, map[string]any{"agent": id, "bot_ref": "analyst-ref"}, "")
-	sessionUpdate(t, a, true, 0, map[string]any{"agent": id, "instructions": "Initial private workflow"}, "", 200)
+	webhookOperation(t, a, "webhook.mapping.update", "", 0, map[string]any{"agent": id, "bot_ref": "analyst-ref", "enabled": true}, "")
 	task := newTask(t, a, map[string]any{"title": "Synthetic analysis", "assigned_agent": id, "readiness": "ready"})
 	event := apiWebhookDeliveries(t, a, task["id"].(string))[0]
 	data := map[string]any{"event_id": event.GetString("event_id"), "epoch": event.GetString("epoch"), "generation": event.GetInt("generation"), "role": "dispatcher", "worker_id": "dispatcher-run", "native_handoff": true}
 	handoff := executionOperation(t, a, "execution.begin", "", 0, data, "context-dispatch", false, 200)
 	if handoff["next_step"] != "handoff" || handoff["agent_context"] != nil {
-		t.Fatal("handoff unexpectedly includes workflow", handoff)
+		t.Fatal("handoff unexpectedly includes instructions", handoff)
 	}
 
 	// The context is read at recipient acquisition, including changes made
 	// after the event was emitted and even after dispatch prepared the handoff.
-	const brief = "Latest private analyst role"
-	const workflow = "Latest private analyst workflow"
-	crewWrite(t, a, false, "agent.update", id, int(agent["revision"].(float64)), map[string]any{"brief": brief}, 200)
-	sessionUpdate(t, a, true, 1, map[string]any{"agent": id, "instructions": workflow}, "", 200)
+	const updatedInstructions = "Latest private analyst instructions"
+	crewWrite(t, a, false, "agent.update", id, int(agent["revision"].(float64)), map[string]any{"instructions": updatedInstructions}, 200)
 	data["role"], data["worker_id"] = "recipient", "analyst-run"
 	run := executionOperation(t, a, "execution.begin", "", 0, data, "context-recipient", false, 200)
 	context, ok := run["agent_context"].(map[string]any)
 	if !ok || run["next_step"] != "work" || dispatcher.GetString("agent") == id || context["agent_id"] != id ||
-		context["name"] != "Synthetic analyst" || context["brief"] != brief || context["workflow"] != workflow || context["revision"] != float64(2) {
+		context["name"] != "Synthetic analyst" || context["instructions"] != updatedInstructions || context["revision"] != float64(2) {
 		t.Fatal("worker lacks the current recipient context", run)
 	}
 	for _, want := range []string{"takes precedence", "task.claim", "execution proof", "execution.renew", "owner’s approval"} {
@@ -44,7 +41,7 @@ func TestBeginReturnsRecipientWorkflowOnlyToNewWorker(t *testing.T) {
 	}
 	checkPrivate := func(raw string) {
 		t.Helper()
-		for _, forbidden := range []string{"agent_context", "Initial private role", "Initial private workflow", brief, workflow} {
+		for _, forbidden := range []string{"agent_context", "Initial private instructions", updatedInstructions} {
 			if strings.Contains(raw, forbidden) {
 				t.Fatal("unexpected recipient context in transport or persistence", forbidden)
 			}
@@ -62,14 +59,15 @@ func TestBeginReturnsRecipientWorkflowOnlyToNewWorker(t *testing.T) {
 	}
 }
 
-func TestBeginSelfWorkUsesCurrentDefaultSession(t *testing.T) {
+func TestBeginSelfWorkUsesCurrentAgentInstructions(t *testing.T) {
 	a, config, _, event := webhookFixture(t)
 	id := config.GetString("agent")
-	session := readSession(t, a, id)
+	agentRes := readJSON(t, a, map[string]any{"collection": "agents", "id": id}, 200)
+	agentRow := agentRes["items"].([]any)[0].(map[string]any)
 	run := beginSelf(t, a, event, "context-owner")
 	ctx, ok := run["agent_context"].(map[string]any)
-	if !ok || run["next_step"] != "self_work" || ctx["agent_id"] != id || ctx["revision"] != float64(0) || ctx["workflow"] != session["body"] {
-		t.Fatal("self work must receive its own active default", run)
+	if !ok || run["next_step"] != "self_work" || ctx["agent_id"] != id || ctx["instructions"] != agentRow["instructions"] {
+		t.Fatal("self work must receive its own current instructions", run)
 	}
 }
 
@@ -77,7 +75,7 @@ func TestBeginCapabilitiesDescribeAgentContext(t *testing.T) {
 	a := newTestApp(t)
 	full := capabilitiesItem(t, a, `{"collection":"capabilities"}`)
 	shape := dig(full, "operations", "execution.begin", "result_schema", "properties", "agent_context", "properties")
-	for _, field := range []string{"agent_id", "name", "brief", "workflow", "revision", "execution_guidance"} {
+	for _, field := range []string{"agent_id", "name", "instructions", "revision", "execution_guidance"} {
 		if dig(shape, field, "type") == nil {
 			t.Fatal("missing agent context schema field", field)
 		}
@@ -89,26 +87,25 @@ func TestBeginCapabilitiesDescribeAgentContext(t *testing.T) {
 	}
 }
 
-func TestBeginTwoWakesLoadSuccessiveSavedWorkflowRevisions(t *testing.T) {
+func TestBeginTwoWakesLoadSuccessiveSavedInstructionRevisions(t *testing.T) {
 	a := newTestApp(t)
-	agent := webhookOperation(t, a, "agent.create", "", 0, map[string]any{"name": "Manual dispatcher", "kind": "external", "brief": "Synthetic private role"}, "")
-	id := agent["id"].(string)
 	const original = "Summarize the assigned task in one paragraph."
 	const edited = "Summarize the assigned task in three bullet points."
-	sessionUpdate(t, a, true, 0, map[string]any{"agent": id, "instructions": original}, "", 200)
-	_, _, task, first := configureWebhookFixture(t, a, agent, true)
-	assertWorkflow := func(run map[string]any, workflow string, revision float64) {
+	agent := webhookOperation(t, a, "agent.create", "", 0, map[string]any{"name": "Manual dispatcher", "instructions": original}, "")
+	id := agent["id"].(string)
+	_, _, task, first := configureWebhookFixture(t, a, agent, false)
+	assertInstructions := func(run map[string]any, instructions string, revision float64) {
 		t.Helper()
 		ctx, ok := run["agent_context"].(map[string]any)
-		if !ok || run["next_step"] != "self_work" || ctx["agent_id"] != id || ctx["workflow"] != workflow || ctx["revision"] != revision {
-			t.Fatalf("wanted agent %v with workflow %q revision %v, got %v", id, workflow, revision, ctx)
+		if !ok || run["next_step"] != "self_work" || ctx["agent_id"] != id || ctx["instructions"] != instructions || ctx["revision"] != revision {
+			t.Fatalf("wanted agent %v with instructions %q revision %v, got %v", id, instructions, revision, ctx)
 		}
 	}
 	receiveWake := func(eventID, worker string) map[string]any {
 		t.Helper()
 		payload := deliverToMock(t, a, eventID)
 		raw, _ := json.Marshal(payload)
-		for _, private := range []string{"agent_context", "Synthetic private role", original, edited, "synthetic-bearer"} {
+		for _, private := range []string{"agent_context", original, edited, "synthetic-bearer"} {
 			if strings.Contains(string(raw), private) {
 				t.Fatal("mock receiver got private data", private)
 			}
@@ -117,7 +114,7 @@ func TestBeginTwoWakesLoadSuccessiveSavedWorkflowRevisions(t *testing.T) {
 	}
 	firstRequest := receiveWake(first.GetString("event_id"), "first-wake-worker")
 	run := executionOperation(t, a, "execution.begin", "", 0, firstRequest, "first-wake-worker", false, 200)
-	assertWorkflow(run, original, 1)
+	assertInstructions(run, original, 1)
 	result := executionOperation(t, a, "execution.complete", run["id"].(string), int(run["revision"].(float64)), map[string]any{"worker_id": "first-wake-worker", "fence": run["fence"], "outcome": "completed"}, "first-complete", false, 200)
 	if result["state"] != "completed" {
 		t.Fatal(result)
@@ -127,7 +124,7 @@ func TestBeginTwoWakesLoadSuccessiveSavedWorkflowRevisions(t *testing.T) {
 		t.Fatal("replay unexpectedly authorized more work", replay)
 	}
 
-	sessionUpdate(t, a, true, 1, map[string]any{"agent": id, "instructions": edited}, "", 200)
+	crewWrite(t, a, false, "agent.update", id, 1, map[string]any{"instructions": edited}, 200)
 	next := newTask(t, a, map[string]any{"title": "Second assignment", "assigned_agent": id, "readiness": "ready"})
 	deliveries := apiWebhookDeliveries(t, a, next["id"].(string))
 	if len(deliveries) != 1 || deliveries[0].GetString("event_id") == first.GetString("event_id") {
@@ -135,7 +132,7 @@ func TestBeginTwoWakesLoadSuccessiveSavedWorkflowRevisions(t *testing.T) {
 	}
 	secondRequest := receiveWake(deliveries[0].GetString("event_id"), "second-wake-worker")
 	second := executionOperation(t, a, "execution.begin", "", 0, secondRequest, "second-wake-worker", false, 200)
-	assertWorkflow(second, edited, 2)
+	assertInstructions(second, edited, 2)
 	executionOperation(t, a, "execution.complete", second["id"].(string), int(second["revision"].(float64)), map[string]any{"worker_id": "second-wake-worker", "fence": second["fence"], "outcome": "completed"}, "second-complete", false, 200)
 	for _, taskID := range []string{task.Id, next["id"].(string)} {
 		if saved := apiWebhookRecord(t, a, "tasks", taskID); saved.GetString("status") == "done" {

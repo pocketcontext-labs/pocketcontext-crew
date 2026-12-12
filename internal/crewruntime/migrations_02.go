@@ -405,4 +405,219 @@ func init() {
 		settings.Fields.RemoveByName("mcp_redirect_exceptions")
 		return app.Save(settings)
 	}, "1803000000_crew_mcp_redirects.js")
+
+	// 35. 1803100000_crew_agent_identity.js
+	// One-way cutover: unify agent brief + session_revisions into crew_agents.instructions
+	// + crew_agent_revisions, retire kind (human/external/bot) and startup_disabled,
+	// move per-agent webhook enablement to crew_webhook_mappings.enabled, and clean
+	// retired settings (session_guide_off, agent_tap).
+	core.AppMigrations.Register(func(app core.App) error {
+		// 1. Add enabled flag to crew_webhook_mappings.
+		mappingsCol, err := app.FindCollectionByNameOrId("crew_webhook_mappings")
+		if err != nil {
+			return err
+		}
+		mappingsCol.Fields.Add(&core.BoolField{Name: "enabled"})
+		if err := app.Save(mappingsCol); err != nil {
+			return err
+		}
+
+		// 2. Snapshot legacy agent rows before mutating schema.
+		type legacyAgent struct {
+			ID              string `db:"id"`
+			Name            string `db:"name"`
+			Brief           string `db:"brief"`
+			Kind            string `db:"kind"`
+			StartupDisabled bool   `db:"startup_disabled"`
+			Archived        bool   `db:"archived"`
+			Revision        int    `db:"revision"`
+		}
+		var agents []legacyAgent
+		if err := app.DB().NewQuery(
+			"SELECT id, COALESCE(name,'') AS name, COALESCE(brief,'') AS brief, COALESCE(kind,'') AS kind, COALESCE(startup_disabled,0) AS startup_disabled, COALESCE(archived,0) AS archived, COALESCE(revision,1) AS revision FROM crew_agents",
+		).All(&agents); err != nil {
+			return err
+		}
+		agentsByID := make(map[string]legacyAgent, len(agents))
+		for _, a := range agents {
+			agentsByID[a.ID] = a
+		}
+
+		// 3. Migrate webhook mapping enablement from legacy kind + startup_disabled.
+		mappings, err := app.FindRecordsByFilter("crew_webhook_mappings", "", "", 0, 0)
+		if err != nil {
+			return err
+		}
+		for _, m := range mappings {
+			ag, ok := agentsByID[m.GetString("agent")]
+			active := ok && !ag.Archived && (ag.Kind == "" || ag.Kind == "bot") && !ag.StartupDisabled && strings.TrimSpace(m.GetString("bot_ref")) != ""
+			m.Set("enabled", active)
+			if err := app.Save(m); err != nil {
+				return err
+			}
+		}
+
+		// 4. Archive any retired human agents so historical task/event links stay intact.
+		now := nowISO()
+		for _, a := range agents {
+			if a.Kind == "human" && !a.Archived {
+				if _, err := app.DB().NewQuery(
+					"UPDATE crew_agents SET archived=1, archived_at={:at}, archived_by='migration:retire_human' WHERE id={:id}",
+				).Bind(dbx.Params{"at": now, "id": a.ID}).Execute(); err != nil {
+					return err
+				}
+			}
+		}
+
+		// 5. Read legacy crew_session_revisions before dropping it.
+		type legacySessionRev struct {
+			Agent         string `db:"agent"`
+			Instructions  string `db:"instructions"`
+			IsDefault     bool   `db:"is_default"`
+			Actor         string `db:"actor"`
+			ReportedAgent string `db:"reported_agent"`
+			Reason        string `db:"reason"`
+			Revision      int    `db:"revision"`
+		}
+		sessionRevsByAgent := map[string][]legacySessionRev{}
+		if _, err := app.FindCollectionByNameOrId("crew_session_revisions"); err == nil {
+			var srows []legacySessionRev
+			if err := app.DB().NewQuery(
+				"SELECT agent, COALESCE(instructions,'') AS instructions, COALESCE(is_default,0) AS is_default, COALESCE(actor,'') AS actor, COALESCE(reported_agent,'') AS reported_agent, COALESCE(reason,'') AS reason, COALESCE(revision,1) AS revision FROM crew_session_revisions ORDER BY agent ASC, revision ASC",
+			).All(&srows); err != nil {
+				return err
+			}
+			for _, sr := range srows {
+				sessionRevsByAgent[sr.Agent] = append(sessionRevsByAgent[sr.Agent], sr)
+			}
+		}
+
+		// 6. Add instructions to crew_agents and create crew_agent_revisions.
+		agentsCol, err := app.FindCollectionByNameOrId("crew_agents")
+		if err != nil {
+			return err
+		}
+		agentsCol.Fields.Add(&core.TextField{Name: "instructions", Max: 100000})
+		if err := app.Save(agentsCol); err != nil {
+			return err
+		}
+
+		revCol := core.NewBaseCollection("crew_agent_revisions")
+		revCol.Fields.Add(&core.RelationField{
+			Name:          "agent",
+			CollectionId:  agentsCol.Id,
+			MaxSelect:     1,
+			Required:      true,
+			CascadeDelete: false,
+		})
+		revCol.Fields.Add(&core.TextField{Name: "name", Required: true, Max: 200})
+		revCol.Fields.Add(&core.TextField{Name: "instructions", Max: 100000})
+		revCol.Fields.Add(&core.TextField{Name: "actor", Max: 2000})
+		revCol.Fields.Add(&core.TextField{Name: "reported_agent", Max: 2000})
+		revCol.Fields.Add(&core.TextField{Name: "reason", Max: 2000})
+		revCol.Fields.Add(&core.NumberField{Name: "revision", Min: f64ptr(1), OnlyInt: true, Required: true})
+		revCol.Fields.Add(&core.AutodateField{Name: "created", OnCreate: true})
+		revCol.Fields.Add(&core.AutodateField{Name: "updated", OnCreate: true, OnUpdate: true})
+		revCol.Indexes = types.JSONArray[string]{
+			"CREATE UNIQUE INDEX crew_agent_version ON crew_agent_revisions(agent,revision)",
+		}
+		if err := app.Save(revCol); err != nil {
+			return err
+		}
+
+		// 7. Merge brief + custom session instructions into crew_agents.instructions and seed crew_agent_revisions.
+		for _, a := range agents {
+			srows := sessionRevsByAgent[a.ID]
+			merged := strings.TrimSpace(a.Brief)
+			if len(srows) > 0 {
+				latest := srows[len(srows)-1]
+				custom := strings.TrimSpace(latest.Instructions)
+				if !latest.IsDefault && custom != "" {
+					if merged != "" {
+						merged = merged + "\n\n" + custom
+					} else {
+						merged = custom
+					}
+				}
+			}
+			var customHistory []legacySessionRev
+			for _, sr := range srows {
+				if !sr.IsDefault && strings.TrimSpace(sr.Instructions) != "" {
+					customHistory = append(customHistory, sr)
+				}
+			}
+			finalRev := a.Revision
+			if finalRev < 1 {
+				finalRev = 1
+			}
+			if finalRev <= len(customHistory) {
+				finalRev = len(customHistory) + 1
+			}
+			if _, err := app.DB().NewQuery(
+				"UPDATE crew_agents SET instructions={:instructions}, revision={:rev} WHERE id={:id}",
+			).Bind(dbx.Params{"instructions": merged, "rev": finalRev, "id": a.ID}).Execute(); err != nil {
+				return err
+			}
+			for i, sr := range customHistory {
+				rec := core.NewRecord(revCol)
+				rec.Set("agent", a.ID)
+				rec.Set("name", a.Name)
+				rec.Set("instructions", sr.Instructions)
+				rec.Set("actor", sr.Actor)
+				rec.Set("reported_agent", sr.ReportedAgent)
+				rec.Set("reason", sr.Reason)
+				rec.Set("revision", i+1)
+				if err := app.Save(rec); err != nil {
+					return err
+				}
+			}
+			cur := core.NewRecord(revCol)
+			cur.Set("agent", a.ID)
+			cur.Set("name", a.Name)
+			cur.Set("instructions", merged)
+			cur.Set("actor", "migration")
+			cur.Set("reason", "Unified agent identity")
+			cur.Set("revision", finalRev)
+			if err := app.Save(cur); err != nil {
+				return err
+			}
+		}
+
+		// 8. Drop retired crew_session_revisions collection and retired columns.
+		if oldSessionCol, err := app.FindCollectionByNameOrId("crew_session_revisions"); err == nil {
+			if err := app.Delete(oldSessionCol); err != nil {
+				return err
+			}
+		}
+		agentsCol, err = app.FindCollectionByNameOrId("crew_agents")
+		if err != nil {
+			return err
+		}
+		agentsCol.Fields.RemoveByName("brief")
+		agentsCol.Fields.RemoveByName("kind")
+		agentsCol.Fields.RemoveByName("startup_disabled")
+		if err := app.Save(agentsCol); err != nil {
+			return err
+		}
+
+		settings, err := app.FindCollectionByNameOrId("crew_settings")
+		if err != nil {
+			return err
+		}
+		settings.Fields.RemoveByName("session_guide_off")
+		settings.Fields.RemoveByName("agent_tap")
+		if err := app.Save(settings); err != nil {
+			return err
+		}
+
+		// 9. Upgrade canonical dispatcher instructions to reference agent_context.instructions.
+		return migUpgradeManagedInstructions(
+			app,
+			migrationCanonicalInstructions["1803100000_crew_agent_identity.js"],
+			"agent_identity_instructions_upgrade",
+			true,
+		)
+	}, func(app core.App) error {
+		return errors.New("Restore a complete pre-upgrade backup; agent identity cutover is one-way")
+	}, "1803100000_crew_agent_identity.js")
 }

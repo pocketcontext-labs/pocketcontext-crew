@@ -473,6 +473,7 @@ try {
  await page.getByText('./pocketcontext-crew skill',{exact:true}).waitFor();
  assert.equal(await page.getByText('/mcp').count(),0,'Install without a domain shows an MCP address');
  assert.equal(await page.getByRole('region',{name:'Connected apps'}).count(),0);
+ await page.getByText('Advanced & automation (Webhooks, desktop clients, files)',{exact:true}).click();
  await page.getByRole('button',{name:'Set up automatic wake-ups',exact:true}).click();
  const integration=page.getByRole('region',{name:'Grok Bot integration'});
  await integration.getByRole('combobox',{name:'Crew dispatcher',exact:true}).selectOption({label:'Build'});
@@ -513,7 +514,7 @@ try {
  await snapView('crew-bot-mapping-card');
  // Wake rules sit outside Advanced with recommended values and one Save; Reset only fills the form.
  const wakeRules=integration.getByRole('form',{name:'Wake rules'});
- assert.equal(await wakeRules.evaluate(f=>!!f.closest('details')),false,'wake rules outside Advanced');
+ assert.equal(await wakeRules.evaluate(f=>!!f.closest('.crew-webhooks details')),false,'wake rules outside Advanced');
  assert.equal(await wakeRules.getByRole('button',{name:'Reset to recommended'}).isDisabled(),true,'new installs use the recommended rules');
  assert.equal(await wakeRules.getByRole('button',{name:'Save wake rules'}).isDisabled(),true);
  const wakeWrites=writeActions.length;
@@ -1106,228 +1107,70 @@ try {
  await close();await dialog().waitFor({state:'hidden'});
  await page.waitForFunction(()=>location.hash==='#/tasks');
  await cards(2);
- // A long agent brief opens at full height (capped, with a scrollbar), and its card clamps to whole lines.
+ // Long agent instructions open at full height (capped, with a scrollbar), and its card clamps to whole lines.
  await go('Agents');
  await page.waitForURL('**/#/agents');
  await page.locator('.crew-agent-card').filter({hasText:'Network'}).click();
- const longBrief=Array.from({length:45},(_,i)=>`Synthetic brief line ${i+1}`).join('\n');
- const briefEdit=()=>dialog().getByRole('tablist',{name:'Agent brief view'}).getByRole('tab',{name:'Edit',exact:true});
+ const longBrief=Array.from({length:45},(_,i)=>`Synthetic identity line ${i+1}`).join('\n');
+ const briefEdit=()=>dialog().getByRole('tablist',{name:'Identity & instructions view'}).getByRole('tab',{name:'Edit',exact:true});
  await briefEdit().click();
- await dialog().getByLabel('Agent brief',{exact:true}).fill(longBrief);
+ await dialog().getByLabel('Identity & instructions',{exact:true}).fill(longBrief);
  await dialog().getByRole('button',{name:'Save agent'}).click();await saved();
  const networkCard=page.locator('.crew-agent-card').filter({hasText:'Network'});
- assert.equal(await networkCard.locator('p').evaluate(p=>{const s=getComputedStyle(p),line=parseFloat(s.lineHeight);return p.clientHeight<=line*7+1&&Math.abs(p.clientHeight/line-Math.round(p.clientHeight/line))<0.1&&p.scrollHeight>p.clientHeight;}),true,'the agent card clamps its brief to whole lines');
+ assert.equal(await networkCard.locator('p').evaluate(p=>{const s=getComputedStyle(p),line=parseFloat(s.lineHeight);return p.clientHeight<=line*7+1&&Math.abs(p.clientHeight/line-Math.round(p.clientHeight/line))<0.1&&p.scrollHeight>p.clientHeight;}),true,'the agent card clamps its identity to whole lines');
  // One paragraph (single line breaks) reads as one, as Markdown renders it.
- assert.equal(await networkCard.locator('p').getAttribute('title'),longBrief.replace(/\n/g,' '),'the card keeps the full brief on hover');
+ assert.equal(await networkCard.locator('p').getAttribute('title'),longBrief.replace(/\n/g,' '),'the card keeps the full identity on hover');
  await snapView('crew-agents-1280');
  await networkCard.click();
- // A filled-in brief opens in Read (rendered Markdown); Edit shows the source.
- await dialog().locator('.crew-md-preview').getByText('Synthetic brief line 1',{exact:false}).first().waitFor();
+ // Filled-in instructions open in Read (rendered Markdown); Edit shows the source.
+ await dialog().locator('.crew-md-preview').getByText('Synthetic identity line 1',{exact:false}).first().waitFor();
  await briefEdit().click();
- const briefField=dialog().getByLabel('Agent brief',{exact:true});
+ const briefField=dialog().getByLabel('Identity & instructions',{exact:true});
  assert.equal(await briefField.inputValue(),longBrief);
  // The field re-measures once the dialog has laid out (ResizeObserver), so wait for it.
  await page.waitForFunction(e=>e.scrollHeight>e.clientHeight&&getComputedStyle(e).overflowY==='auto'&&e.offsetHeight>=Math.floor(innerHeight*0.7)-2,await briefField.elementHandle(),{timeout:5000}).catch(()=>{});
  {const m=await briefField.evaluate(e=>({sh:e.scrollHeight,ch:e.clientHeight,oh:e.offsetHeight,ih:innerHeight,oy:getComputedStyle(e).overflowY,mh:getComputedStyle(e).maxHeight,h:e.style.height,lh:getComputedStyle(e).lineHeight,font:getComputedStyle(e).fontFamily}));
- assert.ok(m.sh>m.ch&&m.oy==='auto'&&m.oh>=Math.floor(m.ih*0.7)-2,'a long agent brief opens at the cap with a scrollbar: '+JSON.stringify(m));}
+ assert.ok(m.sh>m.ch&&m.oy==='auto'&&m.oh>=Math.floor(m.ih*0.7)-2,'long agent instructions open at the cap with a scrollbar: '+JSON.stringify(m));}
  await snapView('crew-agent-brief-1280');
  await close();await dialog().waitFor({state:'hidden'});
- // A manually started agent's full session instructions open in their own
- // dialog: nothing overlaps them, other cards keep their height and the page
- // never scrolls sideways (they used to spill behind the neighbouring cards).
+ // Creating a new agent with unified identity, editing, viewing UseInChat, and restoring from History.
  await page.getByRole('button',{name:/New agent/}).click();
  await dialog().getByLabel('Name',{exact:true}).fill('synthetic-repo');
- // New agents start manually until an integration and destination are selected.
+ await dialog().getByLabel('Identity & instructions',{exact:true}).fill('Initial synthetic instructions.');
  await dialog().getByRole('button',{name:'Save agent'}).click();await saved();
  const pageOverflows=()=>page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1);
- // One click copies; a toast confirms, and View opens the instructions.
- const startButton=page.getByRole('button',{name:'Copy startup prompt for synthetic-repo'});
- const toast=page.locator('.crew-toast');
- const showInstructions={click:async()=>{
-  await startButton.click();
-  await toast.getByText('Startup prompt copied. Paste it into your agent chat.').waitFor();
-  await toast.getByRole('button',{name:'Show startup prompt'}).click();
-  await page.getByRole('dialog',{name:'Startup prompt for synthetic-repo'}).getByRole('button',{name:'Read session instructions'}).click();
-  await toast.waitFor({state:'hidden'});
- }};
- await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:base}).catch(()=>{});
- {const tile=page.locator('.crew-agent-tile').filter({has:startButton});const before=await tile.evaluate(e=>e.getBoundingClientRect().height);
- // The first click also opens the guide dialog with the copied prompt
- // (0.26.0): the card keeps its height, the prompt is shown in full without a
- // text area, Escape and × close it, and "Don't show this again" is saved on
- // the server, so it holds after a reload; ? opens it again.
- const otherTile=page.locator('.crew-agent-tile').filter({has:networkCard});
- assert.equal(await tile.evaluate(e=>e.getBoundingClientRect().height),await otherTile.evaluate(e=>e.getBoundingClientRect().height),'agent cards in a row keep equal height');
- await startButton.click();
- await toast.getByText('Startup prompt copied. Paste it into your agent chat.').waitFor();
- const guide=page.getByRole('dialog',{name:'Use synthetic-repo in a chat'});
- await guide.getByText(/Open a chat connected to Crew/).waitFor();
- assert.equal(await tile.evaluate(e=>e.getBoundingClientRect().height),before,'the guide never changes the card');
- assert.equal(await guide.locator('textarea').count(),0,'no text area in the guide');
- const promptBox=guide.getByLabel('Session prompt for synthetic-repo',{exact:true});
- assert.match(await promptBox.innerText(),/synthetic-repo/);
- assert.equal(await promptBox.evaluate(p=>p.scrollHeight<=p.clientHeight+1&&p.scrollWidth<=p.clientWidth+1),true,'the whole prompt is visible without scrolling');
- assert.equal(await guide.evaluate(d=>{const b=d.getBoundingClientRect();return d.contains(document.elementFromPoint(b.left+b.width/2,b.top+20));}),true,'the guide is on top');
- await snapView('crew-session-guide-1280');
- await page.keyboard.press('Escape');await guide.waitFor({state:'hidden'});
- await tile.getByRole('button',{name:'More for synthetic-repo'}).click();
- await page.getByRole('dialog',{name:'synthetic-repo',exact:true}).getByRole('button',{name:'How to continue in a chat'}).click();
- await guide.getByRole('button',{name:'Close'}).click();await guide.waitFor({state:'hidden'});
- await startButton.click();await guide.waitFor();
- await guide.getByRole('checkbox',{name:"Don't show this again"}).check();
- for(let i=0;i<50&&!writeActions.includes('settings.update');i++) await page.waitForTimeout(100);
- assert.ok(writeActions.includes('settings.update'),'the guide preference is saved on the server');
- await guide.getByRole('button',{name:'Got it'}).click();
- await guide.waitFor({state:'hidden'});
- assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Copy startup prompt for synthetic-repo','focus returns to the button');
- // The six-second toast may have expired while the guide was open.
- // The next Start creates a fresh toast for the Dismiss check below.
- // Saved on the server, not in this browser.
- await page.evaluate(()=>localStorage.removeItem('pocketcontext.crew.session_guide_off'));
- await page.reload();await startButton.waitFor();
- await page.waitForTimeout(300);
- await startButton.click();
- await toast.getByText('Startup prompt copied. Paste it into your agent chat.').waitFor();
- assert.equal(await guide.count(),0,'the guide stays off after a reload');
- await tile.getByText('Copy startup prompt',{exact:true}).waitFor();
- assert.equal(await tile.getByText(/Codex|Claude Code|Show full instructions/).count(),0,'no tool names or extra links on the card');
- await toast.getByRole('button',{name:'Dismiss'}).click();await toast.waitFor({state:'hidden'});}
  for(const width of [390,1024,1280,1440]){
   await page.setViewportSize({width,height:900});
-  const footer=await startButton.evaluate(button=>{
-   const box=button.getBoundingClientRect(),row=button.closest('.crew-session-row'),title=row.querySelector('strong').getBoundingClientRect();
-   return {label:row.querySelector('strong').textContent,touch:box.width>=32 && box.height>=32,beside:true};
-  });
-  assert.deepEqual(footer,{label:'Copy startup prompt',touch:true,beside:true},`copy target stays beside the label at ${width}`);
-  if(width===390) continue;
-  const networkHeight=await networkCard.evaluate(e=>e.getBoundingClientRect().height);
   assert.equal(await pageOverflows(),false,`Agents horizontal overflow at ${width}`);
-  await showInstructions.click();
-  const instructions=page.getByRole('dialog',{name:'Session instructions for synthetic-repo'});
-  await instructions.getByRole('heading',{name:'Agent brief'}).waitFor();
-  assert.equal(await instructions.evaluate(d=>{const b=d.getBoundingClientRect();const top=document.elementFromPoint(b.left+b.width/2,b.top+Math.min(b.height/2,200));return d.contains(top);}),true,`the instructions are on top at ${width}`);
-  assert.equal(await instructions.evaluate(d=>d.scrollWidth<=d.clientWidth+1),true,`no sideways scroll in the instructions at ${width}`);
-  // Long instructions scroll inside the view; the dialog itself never scrolls.
-  assert.equal(await instructions.locator('.crew-session-view').evaluate(v=>v.scrollHeight<=v.clientHeight+1||getComputedStyle(v).overflowY==='auto'),true,`the instructions scroll inside at ${width}`);
-  assert.equal(await instructions.evaluate(d=>d.scrollHeight<=d.clientHeight+1),true,`the dialog itself does not scroll at ${width}`);
-  assert.equal(await pageOverflows(),false,`Agents horizontal overflow with instructions at ${width}`);
-  if(width===1024) await snapView('crew-session-instructions-1024');
-  await instructions.getByRole('button',{name:'Close dialog'}).click();
-  await instructions.waitFor({state:'hidden'});
-  assert.equal(await networkCard.evaluate(e=>e.getBoundingClientRect().height),networkHeight,`other cards keep their height at ${width}`);
-  assert.equal(await page.getByRole('button',{name:'Copy startup prompt for synthetic-repo'}).evaluate(b=>!!b.closest('.crew-agent-tile')),true,'Start a session stays in its tile');
  }
- // Session instructions are saved in Crew: edit by hand, restore from history,
- // restore the default and copy prompts. The clipboard is captured in the page.
- {
-  await page.setViewportSize({width:1280,height:900});
-  await page.evaluate(()=>{window.__copied=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.__copied.push(t);}}});});
-  const lastCopied=()=>page.evaluate(()=>window.__copied.at(-1));
-  const readSession=async()=>(await page.request.post(base+'/api/crew/read',{headers:{Authorization:syntheticOwnerAuth},data:{collection:'session',agent:'synthetic-repo'}})).json();
-  await showInstructions.click();
-  const box=page.getByRole('dialog',{name:'Session instructions for synthetic-repo'});
-  await box.getByRole('button',{name:'History',exact:true}).click();
-  await box.getByText('Built-in default · not edited yet').waitFor();
-  assert.equal(await box.getByRole('button',{name:'Restore default'}).isDisabled(),true,'Restore default is off for the default');
-  await box.getByRole('button',{name:'Read',exact:true}).click();
-  await box.getByRole('button',{name:'Rewrite with an agent'}).click();
-  await box.getByRole('button',{name:'Rewrite prompt copied'}).waitFor();
-  const rewrite=await lastCopied();
-  assert.ok(rewrite.startsWith('Rewrite the Crew session instructions for agent "synthetic-repo" (revision 0).')&&rewrite.includes('expected_revision 0')&&rewrite.includes('session.update'),rewrite);
-  await box.getByRole('button',{name:'Edit',exact:true}).click();
-  const field=box.getByLabel(/Session instructions/);
-  assert.equal(await field.inputValue(),(await readSession()).body,'the editor opens on the current body');
-  await field.fill('# Synthetic browser instructions\n\nWork on **one** synthetic task.');
-  await box.getByRole('button',{name:'Save',exact:true}).click();
-  await box.getByText(/^Revision 1 · edited by owner, /).waitFor();
-  await box.getByRole('heading',{name:'Synthetic browser instructions'}).waitFor();
-  await box.getByRole('heading',{name:'Agent brief'}).waitFor();
-  if(process.env.CREW_SCREENSHOTS) await snapView('crew-session-instructions-edited');
-  await box.getByRole('button',{name:'History',exact:true}).click();
-  await box.getByRole('button',{name:'Restore default'}).click();
-  await box.getByText(/^Revision 2 · edited by owner, .* · built-in default$/).waitFor();
-  await box.getByRole('heading',{name:'Agent brief'}).waitFor();
-  await box.getByRole('button',{name:'History'}).click();
-  await box.getByText(/^Revision 1 · owner · /).waitFor();
-  assert.equal(await box.getByRole('button',{name:'Restore revision 2'}).count(),0,'the current revision has no Restore');
-  await box.getByRole('button',{name:'Restore revision 1'}).click();
-  await box.getByText(/^Revision 3 · edited by owner, /).waitFor();
-  await box.getByRole('heading',{name:'Synthetic browser instructions'}).waitFor();
-  const latest=await readSession();
-  assert.equal(latest.revision,3,'the session reads the restored revision');
-  assert.equal(latest.body,'# Synthetic browser instructions\n\nWork on **one** synthetic task.');
-  await copyButton(box, 'Copy prompt').click();
-  await box.getByText('Prompt copied',{exact:true}).waitFor();
-  assert.equal(await lastCopied(),latest.prompt,'Copy prompt copies the session prompt');
-  // 0.27.2: Read, Edit and History keep the dialog and its buttons in place
-  // (within 1px) on desktop and phone; only the area below the toolbar changes.
-  for(const [width,height] of [[1280,800],[1440,900],[390,844]]){
-   await page.setViewportSize({width,height});
-   await box.getByRole('button',{name:'Read',exact:true}).click();
-   await box.getByRole('heading',{name:'Synthetic browser instructions'}).waitFor();
-   const geometry=()=>box.evaluate(d=>{const r=e=>{const b=e.getBoundingClientRect();return [b.left,b.top,b.right,b.bottom].map(Math.round);};const out={dialog:r(d),toolbar:r(d.querySelector('.crew-session-toolbar'))};d.querySelectorAll('header button, .crew-session-views button').forEach((b,i)=>{out['button '+i]=r(b);});return out;});
-   const read=await geometry();
-   if(width===390) assert.deepEqual(read.dialog,[0,0,390,844],'the dialog fills the phone');
-   for(const view of ['Edit','History','Read']){
-    await box.getByRole('button',{name:view,exact:true}).click();
-    await box.locator(`.crew-session-view-${view==='Read'?'read':view.toLowerCase()}`).waitFor();
-    if(view==='History') await box.getByText(/^Revision 1 · owner · /).waitFor();
-    const now=await geometry();
-    assert.deepEqual(Object.keys(now),Object.keys(read),`the same controls in ${view} at ${width}`);
-    for(const key of Object.keys(read)) now[key].forEach((v,j)=>assert.ok(Math.abs(v-read[key][j])<=1,`${key} stays put in ${view} at ${width}x${height}: ${now[key]} vs ${read[key]}`));
-    assert.equal(await page.evaluate(v=>document.activeElement?.textContent===v,view),true,`${view} keeps focus at ${width}`);
-    if(width===1440) await snapView('crew-session-instructions-'+view.toLowerCase()+'-1440');
-   }
-  }
-  await page.setViewportSize({width:1280,height:900});
-  // Reopening shows the latest revision, and the rewrite prompt follows it.
-  await box.getByRole('button',{name:'Close dialog'}).click();
-  await box.waitFor({state:'hidden'});
-  await showInstructions.click();
-  await box.getByText(/^Revision 3 · edited by owner, /).waitFor();
-  await box.getByRole('button',{name:'Rewrite with an agent'}).click();
-  await box.getByRole('button',{name:'Rewrite prompt copied'}).waitFor();
-  assert.ok((await lastCopied()).includes('(revision 3)'),'the rewrite prompt names the latest revision');
-  await box.getByRole('button',{name:'Close dialog'}).click();
-  await box.waitFor({state:'hidden'});
-  assert.ok(writeActions.filter(a=>a==='session.update').length===3,'three session.update writes: '+writeActions.join(','));
- }
- // The Home menus keep copy and help available on desktop and phone.
+ await page.setViewportSize({width:1280,height:900});
+ await page.locator('.crew-agent-card').filter({hasText:'synthetic-repo'}).click();
+ await dialog().getByText('Work as synthetic-repo').waitFor();
+ await dialog().getByRole('tablist',{name:'Identity & instructions view'}).getByRole('tab',{name:'Edit',exact:true}).click();
+ await dialog().getByLabel('Identity & instructions',{exact:true}).fill('# Synthetic browser instructions\n\nWork on **one** synthetic task.');
+ await dialog().getByRole('button',{name:'Save agent'}).click();await saved();
+ await page.locator('.crew-agent-card').filter({hasText:'synthetic-repo'}).click();
+ await dialog().getByRole('tab',{name:'History',exact:true}).click();
+ await dialog().getByRole('button',{name:'Restore',exact:true}).first().click();
+ await dialog().locator('.crew-md-preview').getByText('Initial synthetic instructions.',{exact:false}).waitFor();
+ await close();await dialog().waitFor({state:'hidden'});
+ // Home keeps a clean Agents list and simple ⋯ menu on desktop and phone.
  for(const width of [1280,390]){
   await page.setViewportSize({width,height:844});
   await page.getByRole(width<700?'banner':'navigation').waitFor().catch(()=>{});
   await page.goto(base+'/#/');
   const agents=page.getByRole('region',{name:'Agents',exact:true});
   await agents.waitFor();
-  assert.equal(await page.locator('.crew-home .crew-session-copy').count(),0,'no loose Copy prompt on Home');
   const openMenu=async name=>{await agents.getByRole('button',{name:'More for '+name,exact:true}).click();const m=page.getByRole('dialog',{name,exact:true});await m.waitFor();return m;};
   const botMenu=await openMenu('Network');
-  assert.deepEqual(await botMenu.getByRole('button').allInnerTexts(),['Open agent','Show tasks','Copy startup prompt','How to continue in a chat']);
+  assert.deepEqual(await botMenu.getByRole('button').allInnerTexts(),['Open agent','Show tasks']);
   await page.keyboard.press('Escape');await botMenu.waitFor({state:'hidden'});
-  let menu=await openMenu('synthetic-repo');
-  assert.deepEqual(await menu.getByRole('button').allInnerTexts(),['Open agent','Show tasks','Copy startup prompt','How to continue in a chat']);
-  await menu.getByRole('button',{name:'How to continue in a chat',exact:true}).click();
-  const homeGuide=page.getByRole('dialog',{name:'Use synthetic-repo in a chat'});
-  await homeGuide.waitFor();
-  if(width===390){
-   const box=await homeGuide.boundingBox();
-   assert.ok(box.x>=0&&box.x+box.width<=390,'the guide fits a phone: '+JSON.stringify(box));
-   assert.equal(await homeGuide.getByLabel('Session prompt for synthetic-repo',{exact:true}).evaluate(p=>p.scrollWidth<=p.clientWidth+1),true,'the prompt wraps on a phone');
-   await snapView('crew-session-guide-390');
-  }
-  await page.keyboard.press('Escape');
-  await homeGuide.waitFor({state:'hidden'});
+  const menu=await openMenu('synthetic-repo');
+  assert.deepEqual(await menu.getByRole('button').allInnerTexts(),['Open agent','Show tasks']);
+  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false,`Home overflow at ${width}`);
-  menu=await openMenu('synthetic-repo');
-  if(width===390) await snapView('crew-home-agent-menu-390');
-  await menu.getByRole('button',{name:'Copy startup prompt',exact:true}).click();
-  await page.locator('.crew-toast').getByText('Startup prompt copied. Paste it into your agent chat.').waitFor();
-  await page.locator('.crew-toast').getByRole('button',{name:'Dismiss'}).click();
  }
- // Settings (0.36.0): from More on a phone (More stays selected) and the sidebar
- // on a desktop. The language applies at once (tab labels, html lang) and is
- // kept on the server; Tapping an agent sets what a Home row tap runs. English
- // and the default tap (Open agent) are restored for the sections after this.
+ // Settings: reachable from mobile drawer and desktop sidebar; language applies immediately and persists across reload.
  {
   const navLabels=async()=>{await page.locator('header.crew-mtopbar button').first().click();const drawer=page.locator('div.fixed aside').last();const labels=await drawer.getByRole('navigation').first().getByRole('link').allInnerTexts();await drawer.locator('button').first().click();await drawer.waitFor({state:'hidden'});return labels.map(x=>x.replace(/\s+\d+$/,'').trim());};
   const back=async name=>{await page.getByRole('button',{name,exact:true}).click();};
@@ -1339,7 +1182,7 @@ try {
     await drawer.getByRole('link',{name:'Settings',exact:true}).click();await drawer.waitFor({state:'hidden'});
    }
    await page.waitForURL('**/#/settings');
-   await page.getByRole('heading',{name:'Tapping an agent',exact:true}).waitFor();
+   await page.getByRole('region',{name:/Account|Konto/}).waitFor();
   };
   const rowsFit=async where=>{
    const r=await page.locator('.crew-settings').evaluate(el=>({rows:[...el.querySelectorAll('.crew-settings-row')].map(b=>b.getBoundingClientRect().height),over:document.documentElement.scrollWidth>innerWidth+1,
@@ -1378,7 +1221,6 @@ try {
   assert.equal(await langs.getByRole('radio',{name:'Deutsch'}).getAttribute('aria-checked'),'true');
   await snapView('settings-language-de-390');
   await back('Zurück zu den Einstellungen');
-  await page.getByRole('heading',{name:'Beim Tippen auf einen Agenten',exact:true}).waitFor();
   await topBarOneRow('settings de 390');await rowsFit('settings de 390');
   await snap('settings-de-390');
   await page.getByRole('button',{name:/^Sprache/}).click();
@@ -1386,81 +1228,20 @@ try {
   await page.waitForFunction(()=>document.documentElement.lang==='it');
   assert.deepEqual((await navLabels()).slice(0,4),['Home','Attività','Note','Approvazioni'],'Italian nav labels');
   await back('Torna alle impostazioni');
-  await page.getByRole('heading',{name:'Tocco su un agente',exact:true}).waitFor();
   await rowsFit('settings it 390');
   await snap('settings-it-390');
   // The server keeps the choice: a reload starts in Italian.
   for(let i=0;i<50&&!writeActions.includes('settings.update');i++) await page.waitForTimeout(100);
   await page.waitForLoadState('networkidle');
   await page.reload();
-  await page.getByRole('heading',{name:'Tocco su un agente',exact:true}).waitFor();
+  await page.getByRole('button',{name:/^Lingua/}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.lang),'it','the language survives a reload');
-  // Agent names stay as written in every language.
-  await page.getByRole('button',{name:/^synthetic-repo/}).waitFor();
-  await page.getByRole('button',{name:/^Network/}).filter({hasText:'Apri agente'}).waitFor();
   await page.getByRole('button',{name:/^Lingua/}).click();
   await page.getByRole('radiogroup',{name:'Lingua'}).getByRole('radio',{name:'English'}).click();
   await page.waitForFunction(()=>document.documentElement.lang==='en');
   assert.deepEqual((await navLabels()).slice(0,4),['Home','Tasks','Notes','Approvals'],'English again');
   await back('Back to Settings');
-  // Global and individual tap preferences offer the same three actions for chat agents.
-  await page.getByRole('button',{name:/^All agents/}).click();
-  let picks=page.getByRole('radiogroup',{name:'All agents'});
-  assert.deepEqual(await picks.getByRole('radio').allInnerTexts(),['Open agent','Show tasks','Copy prompt']);
-  await picks.getByRole('radio',{name:'Show tasks'}).click();
-  await page.waitForFunction(()=>document.querySelector('[role=radio][aria-checked=true]')?.textContent==='Show tasks');
-  await snapView('settings-all-agents-390');
-  await back('Back to Settings');
-  await page.getByRole('button',{name:/^Network/}).filter({hasText:'Show tasks'}).waitFor();
-  await page.getByRole('button',{name:/^synthetic-repo/}).click();
-  picks=page.getByRole('radiogroup',{name:'synthetic-repo'});
-  assert.deepEqual(await picks.getByRole('radio').allInnerTexts(),['Open agent','Show tasks','Copy prompt']);
-  assert.equal(await picks.getByRole('radio',{name:'Show tasks'}).getAttribute('aria-checked'),'true','follows All agents');
-  await picks.getByRole('radio',{name:'Copy prompt'}).click();
-  await page.waitForFunction(()=>document.querySelector('[role=radio][aria-checked=true]')?.textContent==='Copy prompt');
-  await snapView('settings-agent-picker-390');
-  await back('Back to Settings');
-  await page.getByRole('button',{name:/^synthetic-repo/}).filter({hasText:'Copy prompt'}).waitFor();
-  await rowsFit('settings tap 390');
-  await snap('settings-tap-390');
-  // Home: a tap on a row runs that action; ⋯ still opens the full menu; each row shows its startup mode.
-  for(const width of [390,1280]){
-   await page.setViewportSize({width,height:844});
-   await page.goto(base+'/#/');await page.reload();
-   const agents=page.getByRole('region',{name:'Agents',exact:true});
-   await agents.waitFor();
-   const pills=agents.locator('.crew-home-startup-badge');
-   assert.equal(await pills.count(),await agents.locator('li').count(),`every agent has a status at ${width}`);
-   const coder=agents.locator('li').filter({has:page.getByRole('button',{name:'More for synthetic-repo',exact:true})});
-   assert.equal(await coder.locator('.crew-home-startup-badge').innerText(),'Manual start');
-   await agents.getByRole('button',{name:'Copy startup prompt for Network',exact:true}).waitFor();
-   const fit=await coder.evaluate(li=>{const p=li.querySelector('.crew-home-startup-badge').getBoundingClientRect(),m=li.querySelector('.crew-home-agent-more').getBoundingClientRect(),r=li.getBoundingClientRect();return {gap:m.left-p.right,height:r.height,name:li.querySelector('strong').textContent};});
-   assert.equal(fit.name,'synthetic-repo');
-   assert.ok(fit.gap>=4&&fit.height<=(width===390?90:76),`the tag clears ⋯ and the row stays compact at ${width}: `+JSON.stringify(fit));
-   if(width===390) await snapView('home-agents-tap-390');
-   await agents.locator('.crew-home-agent').filter({hasText:'Network'}).click();
-   await page.waitForURL(u=>/^#\/tasks\?agent=[a-z0-9]{15}$/.test(u.hash));
-   await page.goBack();await agents.waitFor();
-   const menu=await (async()=>{await agents.getByRole('button',{name:'More for Network',exact:true}).click();const m=page.getByRole('dialog',{name:'Network',exact:true});await m.waitFor();return m;})();
-   assert.deepEqual(await menu.getByRole('button').allInnerTexts(),['Open agent','Show tasks','Copy startup prompt','How to continue in a chat'],'⋯ keeps the full menu');
-   await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
-   await agents.locator('.crew-home-agent').filter({hasText:'synthetic-repo'}).click();
-   await page.locator('.crew-toast').getByText('Startup prompt copied. Paste it into your agent chat.').waitFor();
-   const guide=page.getByRole('dialog',{name:'Use synthetic-repo in a chat'});
-   if(await guide.isVisible()){await page.keyboard.press('Escape');await guide.waitFor({state:'hidden'});}
-   await page.locator('.crew-toast').getByRole('button',{name:'Dismiss'}).click();
-   assert.equal(await page.evaluate(()=>location.hash),'#/','copying stays on Home');
-  }
-  // Back to the product default for the sections after this one.
   await page.setViewportSize({width:1280,height:800});
-  await openSettings(1280);
-  await page.getByRole('button',{name:/^synthetic-repo/}).click();
-  await page.getByRole('radiogroup',{name:'synthetic-repo'}).getByRole('radio',{name:'Show tasks'}).click();
-  await back('Back to Settings');
-  await page.getByRole('button',{name:/^All agents/}).click();
-  await page.getByRole('radiogroup',{name:'All agents'}).getByRole('radio',{name:'Open agent'}).click();
-  await back('Back to Settings');
-  await page.getByRole('button',{name:/^synthetic-repo/}).filter({hasText:'Open agent'}).waitFor();
   await page.waitForLoadState('networkidle');
  }
 
@@ -1484,7 +1265,7 @@ try {
    assert.ok((await row.boundingBox()).height>=30,`Show all help again is at least 30 px at ${width}`);
    const saved=settingsSaved();await row.click();
    const sent=(await saved).request().postDataJSON().data;
-   assert.deepEqual(sent,{hidden_help:[],session_guide_off:false},'Show all help again clears every hide');
+   assert.deepEqual(sent,{hidden_help:[]},'Show all help again clears every hide');
    const toast=page.locator('.crew-settings-toast');
    await toast.getByText('All help will show again',{exact:true}).waitFor();
    const box=await toast.boundingBox();
@@ -1930,11 +1711,11 @@ try {
   const response=await page.request.post(base+'/api/crew/write',{headers:{Authorization:syntheticOwnerAuth},data:{action,data,id,expected_revision:revision,reported_agent:'Synthetic · Codex · browser/1 · abcdef12'}});
   assert.equal(response.ok(),true,`synthetic ${action}`);return response.json();
  };
- const boardAgent=await boardWrite('agent.create',{name:'Synthetic-board-agent',kind:'external'});
+ const boardAgent=await boardWrite('agent.create',{name:'Synthetic-board-agent'});
  const boardTask=await boardWrite('task.create',{title:'Synthetic compact claim',assigned_agent:boardAgent.id,readiness:'ready',labels:['Synthetic-board-agent','Synthetic-board','Bug']});
  await boardWrite('task.claim',{assigned_agent:boardAgent.id},boardTask.id,boardTask.revision);
  // With many agents, the agent row wraps at 390: every chip is on screen and nothing scrolls sideways.
- {const extra=[];for(const name of ['Attend','Build','Design','Implement','Learn','Network-two','Sell'])extra.push(await boardWrite('agent.create',{name:`Synthetic ${name}`,kind:'external'}));
+ {const extra=[];for(const name of ['Attend','Build','Design','Implement','Learn','Network-two','Sell'])extra.push(await boardWrite('agent.create',{name:`Synthetic ${name}`}));
  await page.setViewportSize({width:390,height:844});
  await page.goto(base+'/#/tasks');await page.reload();
  await page.getByRole('button',{name:/^Filters/}).click();

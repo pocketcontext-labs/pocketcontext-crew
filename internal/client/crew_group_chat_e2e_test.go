@@ -22,10 +22,10 @@ func TestCrewMCPGroupChatAcrossLanguages(t *testing.T) {
 	record := func(r any) args {
 		return args{"id": dig(r, "id"), "expected_revision": dig(r, "revision")}
 	}
-	role := func(name string) any { return read(args{"collection": "session", "agent": name}) }
+	role := func(name string) any { return dig(read(args{"collection": "agents", "id": name}), "items").([]any)[0] }
 	task := func(id any) any { return dig(read(args{"collection": "tasks", "id": id}), "items").([]any)[0] }
 	for _, name := range []string{"Assess", "Learn", "Implement"} {
-		write("agent.create", "Setup", args{"name": name, "kind": "external", "brief": "Preserve this specialist brief."}, nil)
+		write("agent.create", "Setup", args{"name": name, "instructions": "Preserve this specialist brief."}, nil)
 	}
 	for _, tc := range []struct{ lang, title, rule, answer string }{
 		{"en", "Summarize the note", "Reply in English.", "I read the update."},
@@ -36,15 +36,15 @@ func TestCrewMCPGroupChatAcrossLanguages(t *testing.T) {
 		const coordinator = "Assess · laptop · coordinator-session"
 		const holder = "Learn · iMac · notes · one-session"
 		const other = "Learn · server · analysis · another-session"
-		const writingRule = "Save Crew notes in English."
+		const writingRule = "Preserve this specialist brief.\nSave Crew notes in English."
 		before := role("Learn")
-		write("session.update", coordinator, args{"agent": "Learn", "instructions": writingRule}, args{"expected_revision": dig(before, "revision")})
+		write("agent.update", coordinator, args{"instructions": writingRule}, record(before))
 		preview := role("Learn")
-		approved := dig(preview, "body").(string) + "\n" + tc.rule
-		write("session.update", coordinator, args{"agent": "Learn", "instructions": approved}, args{"expected_revision": dig(preview, "revision")})
+		approved := dig(preview, "instructions").(string) + "\n" + tc.rule
+		write("agent.update", coordinator, args{"instructions": approved}, record(preview))
 		fresh := role("Learn")
-		if dig(preview, "body") != writingRule || dig(fresh, "body") != approved || !strings.Contains(dig(fresh, "instructions").(string), "Preserve this specialist brief.") {
-			t.Fatalf("Saved workflow or independent brief lost: %v", fresh)
+		if dig(preview, "instructions") != writingRule || dig(fresh, "instructions") != approved || !strings.Contains(dig(fresh, "instructions").(string), "Preserve this specialist brief.") {
+			t.Fatalf("Saved identity instructions lost: %v", fresh)
 		}
 		parent := write("task.create", coordinator, args{"title": tc.title, "assigned_agent": "Assess", "readiness": "ready"}, nil)
 		delegate := func(recipient string) any {

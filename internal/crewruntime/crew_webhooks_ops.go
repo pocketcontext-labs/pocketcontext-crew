@@ -35,7 +35,6 @@ var (
 		"webhook_bridges",
 	}
 	whTerminalStatuses = []string{"done", "wont_do"}
-	whAgentKinds       = []string{"bot", "external", "human"}
 
 	reHTTPSHost = regexp.MustCompile(`^https://([^/:?#]+)`)
 )
@@ -352,22 +351,6 @@ func whActiveAgent(app core.App, id string) bool {
 	return err == nil && !a.GetBool("archived")
 }
 
-func whAgentKind(agent *core.Record) string {
-	k := agent.GetString("kind")
-	if k == "" {
-		return "bot"
-	}
-	return k
-}
-
-func whBotAgent(app core.App, id string) bool {
-	if id == "" {
-		return false
-	}
-	a, err := whGet(app, "agents", id)
-	return err == nil && !a.GetBool("archived") && whAgentKind(a) == "bot"
-}
-
 func whGlobalConfig(app core.App) *core.Record {
 	rows := whRows(app, "webhook_configs", "scope='global'", nil)
 	if len(rows) == 0 {
@@ -386,7 +369,7 @@ func whMappingFor(app core.App, agent string) *core.Record {
 
 func whActiveDispatcher(app core.App) *core.Record {
 	c := whGlobalConfig(app)
-	if c != nil && c.GetBool("enabled") && whBotAgent(app, c.GetString("agent")) {
+	if c != nil && c.GetBool("enabled") && whActiveAgent(app, c.GetString("agent")) {
 		return c
 	}
 	return nil
@@ -398,7 +381,7 @@ func whAutomaticAgents(app core.App) map[string]bool {
 	if err != nil || rt.GetBool("paused") || whActiveDispatcher(app) == nil {
 		return out
 	}
-	for _, r := range whRows(app, "webhook_mappings", "bot_ref!=''", nil) {
+	for _, r := range whRows(app, "webhook_mappings", "bot_ref!='' && enabled=true", nil) {
 		out[r.GetString("agent")] = true
 	}
 	return out
@@ -424,16 +407,12 @@ func whRoute(app core.App, t *core.Record) *whRouteTarget {
 		id = rt.GetString("triage_agent")
 		kind = "triage"
 	}
-	if !whBotAgent(app, id) {
-		return nil
-	}
-	ag, err := whGet(app, "agents", id)
-	if err != nil || ag.GetBool("startup_disabled") {
+	if !whActiveAgent(app, id) {
 		return nil
 	}
 	config := whActiveDispatcher(app)
 	mapping := whMappingFor(app, id)
-	if config == nil || mapping == nil || mapping.GetString("bot_ref") == "" {
+	if config == nil || mapping == nil || !mapping.GetBool("enabled") || mapping.GetString("bot_ref") == "" {
 		return nil
 	}
 	return &whRouteTarget{config: config, agent: id, kind: kind, routing: rt, mapping: mapping}
@@ -826,8 +805,8 @@ func whSetupStatus(app core.App, c *core.Record) map[string]any {
 	add := func(code, message string) {
 		test = append(test, map[string]any{"code": code, "message": message})
 	}
-	if !whBotAgent(app, c.GetString("agent")) {
-		add("dispatcher_missing", "Choose an active dispatcher bot.")
+	if !whActiveAgent(app, c.GetString("agent")) {
+		add("dispatcher_missing", "Choose an active dispatcher agent.")
 	}
 	mapping := whMappingFor(app, c.GetString("agent"))
 	if mapping == nil || mapping.GetString("bot_ref") == "" {
@@ -869,7 +848,7 @@ func whSetupStatus(app core.App, c *core.Record) map[string]any {
 	parent := bridge != nil && bridge.GetString("parent_received_at") != ""
 	crossRequired := false
 	for _, m := range whRows(app, "webhook_mappings", "agent!={:agent}", dbx.Params{"agent": c.GetString("agent")}) {
-		if m.GetString("bot_ref") != "" && whBotAgent(app, m.GetString("agent")) {
+		if m.GetString("bot_ref") != "" && m.GetBool("enabled") && whActiveAgent(app, m.GetString("agent")) {
 			crossRequired = true
 			break
 		}
@@ -957,8 +936,8 @@ func whSetupStatus(app core.App, c *core.Record) map[string]any {
 }
 
 func whRequireReady(app core.App, c *core.Record) error {
-	if !whBotAgent(app, c.GetString("agent")) {
-		return badRequestErr("Active dispatcher bot required")
+	if !whActiveAgent(app, c.GetString("agent")) {
+		return badRequestErr("Active dispatcher agent required")
 	}
 	mapping := whMappingFor(app, c.GetString("agent"))
 	if mapping == nil || mapping.GetString("bot_ref") == "" {
@@ -1001,7 +980,7 @@ func whUpdateStartup(app core.App, b map[string]any, actor string, isAgent bool)
 	if err := whCheckRevision(agent, b["expected_revision"]); err != nil {
 		return nil, err
 	}
-	if agent.GetBool("archived") || whAgentKind(agent) == "human" {
+	if agent.GetBool("archived") {
 		return nil, badRequestErr("Choose an active agent")
 	}
 	enabled, okEn := asBool(d["enabled"])
@@ -1019,11 +998,6 @@ func whUpdateStartup(app core.App, b map[string]any, actor string, isAgent bool)
 	if !okMR || reqMapRev != mapRev {
 		return nil, whConflict("Recipient mapping changed; reload settings")
 	}
-	kind := whAgentKind(agent)
-	chatStart := "manual"
-	if enabled {
-		chatStart = "webhook"
-	}
 	if enabled {
 		config := whActiveDispatcher(app)
 		rt, _ := whRouting(app)
@@ -1040,41 +1014,46 @@ func whUpdateStartup(app core.App, b map[string]any, actor string, isAgent bool)
 		if saved != "" && strings.TrimSpace(botRef) != saved {
 			return nil, whConflict("Change the recipient in integration settings")
 		}
-		if saved != "" && kind == "bot" && !agent.GetBool("startup_disabled") {
+		if mapping != nil && saved != "" && mapping.GetBool("enabled") {
 			out := agent.PublicExport()
-			out["chat_start"] = chatStart
+			out["webhook_active"] = true
 			return out, nil
 		}
-	} else if agent.GetBool("startup_disabled") || saved == "" || kind != "bot" {
-		out := agent.PublicExport()
-		out["chat_start"] = chatStart
-		return out, nil
-	}
-	if enabled && kind == "external" {
-		agent.Set("kind", "bot")
-	}
-	agent.Set("startup_disabled", !enabled)
-	agent.Set("revision", agent.GetInt("revision")+1)
-	if err := app.Save(agent); err != nil {
-		return nil, err
-	}
-	if enabled && saved == "" {
-		if _, err := whHandle(app, map[string]any{
-			"action":            "webhook.mapping.update",
-			"expected_revision": d["mapping_revision"],
-			"reported_agent":    b["reported_agent"],
-			"data":              map[string]any{"agent": agent.Id, "bot_ref": d["bot_ref"]},
-		}, actor, isAgent); err != nil {
-			return nil, err
+		if mapping == nil {
+			if _, err := whHandle(app, map[string]any{
+				"action":            "webhook.mapping.update",
+				"expected_revision": d["mapping_revision"],
+				"reported_agent":    b["reported_agent"],
+				"data":              map[string]any{"agent": agent.Id, "bot_ref": d["bot_ref"], "enabled": true},
+			}, actor, isAgent); err != nil {
+				return nil, err
+			}
+		} else {
+			mapping.Set("enabled", true)
+			mapping.Set("revision", mapping.GetInt("revision")+1)
+			if err := app.Save(mapping); err != nil {
+				return nil, err
+			}
+			whInvalidateAgent(app, agent.Id, b, actor)
 		}
 	} else {
+		if mapping == nil || !mapping.GetBool("enabled") {
+			out := agent.PublicExport()
+			out["webhook_active"] = false
+			return out, nil
+		}
+		mapping.Set("enabled", false)
+		mapping.Set("revision", mapping.GetInt("revision")+1)
+		if err := app.Save(mapping); err != nil {
+			return nil, err
+		}
 		whInvalidateAgent(app, agent.Id, b, actor)
 	}
-	if err := whAudit(app, agent, b, actor, map[string]any{"startup_disabled": !enabled, "kind": whAgentKind(agent)}); err != nil {
+	if err := whAudit(app, agent, b, actor, map[string]any{"webhook_enabled": enabled}); err != nil {
 		return nil, err
 	}
 	out := agent.PublicExport()
-	out["chat_start"] = chatStart
+	out["webhook_active"] = enabled && whAutomaticAgents(app)[agent.Id]
 	return out, nil
 }
 
@@ -1100,14 +1079,8 @@ func whHandle(app core.App, b map[string]any, actor string, isAgent bool) (map[s
 			return whUpdateStartup(app, b, actor, isAgent)
 
 		case "agent.ensure":
-			if _, err := whOnlyKeys(d, []string{"name", "brief", "agent", "kind"}); err != nil {
+			if _, err := whOnlyKeys(d, []string{"name", "instructions", "agent"}); err != nil {
 				return nil, err
-			}
-			if hasKey(d, "kind") {
-				k, ok := asString(d["kind"])
-				if !ok || !slices.Contains(whAgentKinds, k) {
-					return nil, badRequestErr("kind must be bot, external or human")
-				}
 			}
 			var agent *core.Record
 			if strField(d, "agent") != "" {
@@ -1138,23 +1111,25 @@ func whHandle(app core.App, b map[string]any, actor string, isAgent bool) (map[s
 				}
 				return whExported(agent, app), nil
 			}
+			ins := strField(d, "instructions")
+			if len(ins) > crewAgentMaxBody {
+				return nil, badRequestErr("instructions are limited to 100000 characters")
+			}
 			col, err := app.FindCollectionByNameOrId("crew_agents")
 			if err != nil {
 				return nil, err
 			}
 			agent = core.NewRecord(col)
 			agent.Set("name", strField(d, "name"))
-			agent.Set("brief", strField(d, "brief"))
-			k := strField(d, "kind")
-			if k == "" {
-				k = "bot"
-			}
-			agent.Set("kind", k)
+			agent.Set("instructions", ins)
 			agent.Set("revision", 1)
 			if err := app.Save(agent); err != nil {
 				return nil, err
 			}
-			if err := whAudit(app, agent, b, actor, map[string]any{"name": strField(d, "name"), "kind": agent.GetString("kind")}); err != nil {
+			if err := crewSnapshotAgent(app, agent, b, actor); err != nil {
+				return nil, err
+			}
+			if err := whAudit(app, agent, b, actor, map[string]any{"name": strField(d, "name")}); err != nil {
 				return nil, err
 			}
 			return whExported(agent, app), nil
@@ -1184,8 +1159,8 @@ func whHandle(app core.App, b map[string]any, actor string, isAgent bool) (map[s
 			}
 			if hasKey(d, "triage_agent") {
 				id := strField(d, "triage_agent")
-				if id != "" && !whBotAgent(app, id) {
-					return nil, badRequestErr("Active triage bot required")
+				if id != "" && !whActiveAgent(app, id) {
+					return nil, badRequestErr("Active triage agent required")
 				}
 				if rt.GetString("triage_agent") != id {
 					whInvalidateTriage(app, b, actor)
@@ -1204,7 +1179,7 @@ func whHandle(app core.App, b map[string]any, actor string, isAgent bool) (map[s
 			return whExported(rt, app), nil
 
 		case "webhook.mapping.update":
-			if _, err := whOnlyKeys(d, []string{"agent", "bot_ref", "bot_name"}); err != nil {
+			if _, err := whOnlyKeys(d, []string{"agent", "bot_ref", "bot_name", "enabled"}); err != nil {
 				return nil, err
 			}
 			if hasKey(d, "bot_name") {
@@ -1213,19 +1188,22 @@ func whHandle(app core.App, b map[string]any, actor string, isAgent bool) (map[s
 					return nil, badRequestErr("Invalid bot display name")
 				}
 			}
+			if hasKey(d, "enabled") {
+				if _, ok := asBool(d["enabled"]); !ok {
+					return nil, badRequestErr("enabled must be true or false")
+				}
+			}
 			agID := strField(d, "agent")
 			if !whActiveAgent(app, agID) {
 				return nil, badRequestErr("Active agent required")
 			}
 			botRefRaw, okBR := asString(d["bot_ref"])
-			if !whBotAgent(app, agID) && !(okBR && strings.TrimSpace(botRefRaw) == "") {
-				return nil, badRequestErr("Only bot agents have a bot mapping; this agent is not a bot")
-			}
 			if !okBR || len(botRefRaw) > 500 || reNewline.MatchString(botRefRaw) {
 				return nil, badRequestErr("Invalid bot reference")
 			}
 			ref := strings.TrimSpace(botRefRaw)
 			m := whMappingFor(app, agID)
+			isNew := false
 			if m != nil {
 				if err := whCheckRevision(m, b["expected_revision"]); err != nil {
 					return nil, err
@@ -1244,17 +1222,27 @@ func whHandle(app core.App, b map[string]any, actor string, isAgent bool) (map[s
 				}
 				m = core.NewRecord(col)
 				m.Set("agent", agID)
+				isNew = true
 			}
 			if ref != "" && len(whRows(app, "webhook_mappings", "bot_ref={:ref} && agent!={:agent}", dbx.Params{"ref": ref, "agent": agID})) > 0 {
 				return nil, whConflict("Bot reference already maps to another agent")
 			}
-			if m.GetInt("revision") > 0 && m.GetString("bot_ref") == ref && (!hasKey(d, "bot_name") || strField(d, "bot_name") == m.GetString("bot_name")) {
+			nextEnabled := m.GetBool("enabled")
+			if hasKey(d, "enabled") {
+				nextEnabled = boolField(d, "enabled")
+			} else if isNew || (m.GetString("bot_ref") == "" && ref != "") {
+				nextEnabled = ref != ""
+			}
+			if ref == "" {
+				nextEnabled = false
+			}
+			if !isNew && m.GetInt("revision") > 0 && m.GetString("bot_ref") == ref && m.GetBool("enabled") == nextEnabled && (!hasKey(d, "bot_name") || strField(d, "bot_name") == m.GetString("bot_name")) {
 				return whExported(m, app), nil
 			}
-			if m.GetString("bot_ref") != ref {
+			if m.GetString("bot_ref") != ref || m.GetBool("enabled") != nextEnabled {
 				whInvalidateAgent(app, agID, b, actor)
 				global := whGlobalConfig(app)
-				if global != nil && global.GetString("agent") == agID && m.GetString("bot_ref") != "" {
+				if global != nil && global.GetString("agent") == agID && m.GetString("bot_ref") != "" && m.GetString("bot_ref") != ref {
 					whInvalidateConfig(app, global, b, actor)
 					global.Set("url", "")
 					global.Set("secret_ciphertext", "")
@@ -1273,6 +1261,7 @@ func whHandle(app core.App, b map[string]any, actor string, isAgent bool) (map[s
 				whInvalidateAgent(app, agID, b, actor)
 			}
 			m.Set("bot_ref", ref)
+			m.Set("enabled", nextEnabled)
 			if hasKey(d, "bot_name") {
 				m.Set("bot_name", strField(d, "bot_name"))
 			}
@@ -1408,7 +1397,7 @@ func whHandle(app core.App, b map[string]any, actor string, isAgent bool) (map[s
 
 		case "webhook.integration.update":
 			if _, err := whOnlyKeys(d, []string{
-				"agent", "promote_external_revision", "instructions", "subscriptions",
+				"agent", "instructions", "subscriptions",
 				"role_instructions", "reporting_instructions", "dispatch_mode",
 			}); err != nil {
 				return nil, err
@@ -1429,33 +1418,10 @@ func whHandle(app core.App, b map[string]any, actor string, isAgent bool) (map[s
 					changed = true
 				}
 			}
-			if hasKey(d, "promote_external_revision") {
-				if strField(d, "agent") == "" || c.GetString("agent") != "" || c.GetBool("enabled") {
-					return nil, whConflict("Choose a manual agent only during initial dispatcher setup")
-				}
-				agent, err := whGet(app, "agents", d["agent"])
-				if err != nil {
-					return nil, err
-				}
-				if err := whCheckRevision(agent, d["promote_external_revision"]); err != nil {
-					return nil, err
-				}
-				if agent.GetBool("archived") || whAgentKind(agent) != "external" {
-					return nil, badRequestErr("Choose an active manual agent")
-				}
-				agent.Set("kind", "bot")
-				agent.Set("revision", agent.GetInt("revision")+1)
-				if err := app.Save(agent); err != nil {
-					return nil, err
-				}
-				if err := whAudit(app, agent, b, actor, map[string]any{"kind": "bot"}); err != nil {
-					return nil, err
-				}
-			}
 			if hasKey(d, "agent") && strField(d, "agent") != c.GetString("agent") {
 				agID := strField(d, "agent")
-				if agID != "" && !whBotAgent(app, agID) {
-					return nil, badRequestErr("Active dispatcher bot required")
+				if agID != "" && !whActiveAgent(app, agID) {
+					return nil, badRequestErr("Active dispatcher agent required")
 				}
 				c.Set("agent", agID)
 				c.Set("url", "")
@@ -1656,7 +1622,7 @@ func whHandle(app core.App, b map[string]any, actor string, isAgent bool) (map[s
 				return nil, badRequestErr("Cross-bot connection tests require parent bridge mode")
 			}
 			mapping := whMappingFor(app, recipient)
-			if !whBotAgent(app, recipient) || mapping == nil || mapping.GetString("bot_ref") == "" {
+			if !whActiveAgent(app, recipient) || mapping == nil || mapping.GetString("bot_ref") == "" {
 				return nil, badRequestErr("Choose an active mapped test recipient")
 			}
 			evID, err := webhookUUID()

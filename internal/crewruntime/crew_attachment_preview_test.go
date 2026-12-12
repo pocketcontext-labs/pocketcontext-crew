@@ -108,21 +108,21 @@ func TestAttachmentHTMLPreview(t *testing.T) {
 	}
 }
 
-func TestSessionGuideSetting(t *testing.T) {
+func TestSettingsUpdateValidationAndRevision(t *testing.T) {
 	a := newTestApp(t)
 	read := a.request(t, "POST", "/api/crew/read", a.token, `{"collection":"settings"}`, 200)
 	s := read["items"].([]any)[0].(map[string]any)
-	if s["session_guide_off"] != false {
-		t.Fatal("default session_guide_off", s)
+	if _, hasLegacy := s["session_guide_off"]; hasLegacy {
+		t.Fatal("retired session_guide_off still present", s)
 	}
 	id, rev := s["id"].(string), int(s["revision"].(float64))
-	crewWrite(t, a, false, "settings.update", id, rev, map[string]any{"session_guide_off": "yes"}, 400)
+	crewWrite(t, a, false, "settings.update", id, rev, map[string]any{"session_guide_off": true}, 400)
 	crewWrite(t, a, false, "settings.update", id, rev, map[string]any{"storage_limit_bytes": 1 << 20}, 400)
-	updated := crewWrite(t, a, false, "settings.update", id, rev, map[string]any{"session_guide_off": true}, 200)
-	if updated["session_guide_off"] != true || updated["revision"] != float64(rev+1) || updated["storage_limit_bytes"] != float64(5<<30) {
+	updated := crewWrite(t, a, false, "settings.update", id, rev, map[string]any{"language": "it"}, 200)
+	if updated["language"] != "it" || updated["revision"] != float64(rev+1) || updated["storage_limit_bytes"] != float64(5<<30) {
 		t.Fatal("settings.update", updated)
 	}
-	crewWrite(t, a, false, "settings.update", id, rev, map[string]any{"session_guide_off": false}, 409)
+	crewWrite(t, a, false, "settings.update", id, rev, map[string]any{"language": "de"}, 409)
 	if len(eventsOf(t, a, id, "settings.update")) != 1 {
 		t.Fatal("settings.update event")
 	}

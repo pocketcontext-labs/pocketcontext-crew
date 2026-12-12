@@ -10,6 +10,26 @@
         "id": {
           "type": "string"
         },
+        "name": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string",
+          "description": "The agent's identity, role, style, language preferences and working rules in Markdown."
+        },
+        "webhook_active": {
+          "type": "boolean",
+          "description": "Derived: true when global webhook delivery is active and this agent has an enabled mapping."
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "archived_at": {
+          "type": "string"
+        },
+        "archived_by": {
+          "type": "string"
+        },
         "revision": {
           "type": "integer"
         },
@@ -18,41 +38,13 @@
         },
         "updated": {
           "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "brief": {
-          "type": "string"
-        },
-        "archived": {
-          "type": "boolean"
-        },
-        "kind": {
-          "enum": [
-            "bot",
-            "external",
-            "human"
-          ],
-          "description": "bot (a Grok bot woken by webhook; the default), external (a coder session the owner starts by hand; never woken) or human. Only bots have a bot mapping or receive wakes. Changing a bot to another kind cancels its queued wakes and, for the dispatcher, disables the integration."
-        },
-        "startup_disabled": {
-          "type": "boolean"
-        },
-        "chat_start": {
-          "enum": [
-            "manual",
-            "webhook",
-            ""
-          ],
-          "description": "Effective startup mode for a chat-capable agent; empty for people and inactive agents."
         }
       },
       "required": [
         "id",
+        "name",
         "revision"
-      ],
-      "additionalProperties": true
+      ]
     },
     "buckets": {
       "type": "object",
@@ -410,50 +402,6 @@
           "type": "string"
         },
         "reported_agent": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "revision"
-      ],
-      "additionalProperties": true
-    },
-    "session_revisions": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "integer"
-        },
-        "created": {
-          "type": "string"
-        },
-        "updated": {
-          "type": "string"
-        },
-        "agent": {
-          "type": "string"
-        },
-        "instructions": {
-          "type": "string",
-          "description": "The instructions body of this revision; for a default revision, the built-in text it stands for"
-        },
-        "is_default": {
-          "type": "boolean"
-        },
-        "actor": {
-          "type": "string"
-        },
-        "reported_agent": {
-          "type": "string"
-        },
-        "edited_by": {
           "type": "string"
         },
         "reason": {
@@ -824,6 +772,10 @@
         },
         "bot_name": {
           "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether automatic webhook wakes are enabled for this mapped agent."
         }
       },
       "required": [
@@ -1129,17 +1081,8 @@
         "instance_line_color": {
           "type": "string"
         },
-        "session_guide_off": {
-          "type": "boolean"
-        },
         "language": {
           "type": "string"
-        },
-        "agent_tap": {
-          "type": [
-            "object",
-            "null"
-          ]
         },
         "hidden_help": {
           "type": [
@@ -1521,6 +1464,50 @@
         "revision"
       ],
       "additionalProperties": true
+    },
+    "agent_revisions": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "actor": {
+          "type": "string"
+        },
+        "reported_agent": {
+          "type": "string"
+        },
+        "edited_by": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "created": {
+          "type": "string"
+        },
+        "updated": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "name",
+        "revision"
+      ]
     }
   },
   "collections": {
@@ -1545,12 +1532,6 @@
         "$ref": "#/$defs/note_revisions"
       },
       "parent": "note"
-    },
-    "session_revisions": {
-      "result_schema": {
-        "$ref": "#/$defs/session_revisions"
-      },
-      "parent": "agent (ID or exact name)"
     },
     "tasks": {
       "result_schema": {
@@ -1631,107 +1612,11 @@
         "$ref": "#/$defs/artifacts"
       }
     },
-    "session": {
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "agent": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "agent"
-        ],
-        "additionalProperties": false
+    "agent_revisions": {
+      "item_schema": {
+        "$ref": "#/$defs/agent_revisions"
       },
-      "result_schema": {
-        "type": "object",
-        "properties": {
-          "agent": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "kind": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "name",
-              "kind"
-            ],
-            "additionalProperties": false
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "general_template": {
-            "type": "string"
-          },
-          "workflow_additions": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Append one named workflow to general_template to use it as a session template."
-          },
-          "coding_template": {
-            "type": "string",
-            "description": "Optional editable coding workflow. Use session.update to save it as the active body after owner approval."
-          },
-          "instructions": {
-            "type": "string",
-            "description": "What the session follows: the instructions body, then the agent brief under ## Agent brief"
-          },
-          "lease_hours": {
-            "type": "integer"
-          },
-          "body": {
-            "type": "string",
-            "description": "The editable instructions body of the current revision (the built-in default text when is_default)"
-          },
-          "revision": {
-            "type": "integer",
-            "description": "Current revision; 0 while the built-in default was never changed. Pass it as expected_revision to session.update."
-          },
-          "is_default": {
-            "type": "boolean",
-            "description": "True when the body is Crew's built-in default"
-          },
-          "edited_by": {
-            "type": "string",
-            "description": "Who saved the current revision: reported name (attribution only), owner or a connected agent; empty at revision 0"
-          },
-          "edited_at": {
-            "type": "string",
-            "description": "When; empty at revision 0"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "rewrite_prompt": {
-            "type": "string",
-            "description": "The prompt the reader copies to ask an agent to rewrite the instructions at this revision"
-          }
-        },
-        "required": [
-          "agent",
-          "prompt",
-          "coding_template",
-          "instructions",
-          "lease_hours",
-          "body",
-          "revision",
-          "is_default"
-        ],
-        "additionalProperties": false
-      },
-      "description": "crew_read {collection:\"session\", agent:<ID or exact name>} returns one object (not items): the agent, the stable instructions the reader copies to continue the agent in an authenticated chat, the full session instructions (the saved or built-in body plus the agent brief), the editable body with its revision, is_default, edited_by and edited_at, and the claim lease in hours. History: session_revisions with parent = the agent. Change it with session.update. Unknown agent: 404."
+      "description": "Immutable snapshots of an agent's identity (name and instructions), newest first. Filter by parent = agent ID or exact name."
     }
   },
   "read": {
@@ -1915,10 +1800,10 @@
     "routes": "GET /api/crew/schema (MCP crew_schema), POST /api/crew/query {sql} (MCP crew_query)",
     "views": [
       "agents",
+      "agent_revisions",
       "buckets",
       "notes",
       "note_revisions",
-      "session_revisions",
       "tasks",
       "events",
       "reviews",
@@ -2006,19 +1891,8 @@
           "name": {
             "type": "string"
           },
-          "brief": {
-            "type": "string"
-          },
           "archived": {
             "type": "boolean"
-          },
-          "kind": {
-            "enum": [
-              "bot",
-              "external",
-              "human"
-            ],
-            "description": "bot (a Grok bot woken by webhook; the default), external (a coder session the owner starts by hand; never woken) or human. Only bots have a bot mapping or receive wakes. Changing a bot to another kind cancels its queued wakes and, for the dispatcher, disables the integration."
           },
           "_crew": {
             "type": "object",
@@ -2049,6 +1923,11 @@
             },
             "required": [],
             "additionalProperties": false
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 100000,
+            "description": "Agent identity and instructions in Markdown."
           }
         },
         "required": [
@@ -2070,19 +1949,8 @@
           "name": {
             "type": "string"
           },
-          "brief": {
-            "type": "string"
-          },
           "archived": {
             "type": "boolean"
-          },
-          "kind": {
-            "enum": [
-              "bot",
-              "external",
-              "human"
-            ],
-            "description": "bot (a Grok bot woken by webhook; the default), external (a coder session the owner starts by hand; never woken) or human. Only bots have a bot mapping or receive wakes. Changing a bot to another kind cancels its queued wakes and, for the dispatcher, disables the integration."
           },
           "_crew": {
             "type": "object",
@@ -2113,6 +1981,11 @@
             },
             "required": [],
             "additionalProperties": false
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 100000,
+            "description": "Agent identity and instructions in Markdown."
           }
         },
         "required": [],
@@ -2132,19 +2005,8 @@
           "name": {
             "type": "string"
           },
-          "brief": {
-            "type": "string"
-          },
           "agent": {
             "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "bot",
-              "external",
-              "human"
-            ],
-            "description": "bot (a Grok bot woken by webhook; the default), external (a coder session the owner starts by hand; never woken) or human. Only bots have a bot mapping or receive wakes. Changing a bot to another kind cancels its queued wakes and, for the dispatcher, disables the integration."
           },
           "_crew": {
             "type": "object",
@@ -2175,6 +2037,11 @@
             },
             "required": [],
             "additionalProperties": false
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 100000,
+            "description": "Agent identity and instructions in Markdown."
           }
         },
         "required": [],
@@ -3204,243 +3071,6 @@
       "idempotency": "optional",
       "description": "Ends the claim (claimed_by and claim_until cleared), sets an In progress task back to To do and optionally sets readiness and the hold reason. Allowed for the claimer (reported_agent = claimed_by), the owner in the reader, or anyone once the claim expired; otherwise HTTP 409 not_claimer. Setting Done also ends a claim."
     },
-    "session.update": {
-      "data_schema": {
-        "type": "object",
-        "properties": {
-          "agent": {
-            "type": "string",
-            "description": "The active bot or external agent's ID or exact name"
-          },
-          "instructions": {
-            "type": "string",
-            "maxLength": 100000,
-            "description": "New Markdown instructions body (the agent brief is appended separately and is not part of it)"
-          },
-          "restore_revision": {
-            "type": "integer",
-            "minimum": 1,
-            "description": "Copy this earlier revision (from session_revisions) into a new revision"
-          },
-          "restore_default": {
-            "const": true,
-            "description": "Go back to Crew's built-in default instructions (a new revision that follows the built-in text)"
-          },
-          "_crew": {
-            "type": "object",
-            "properties": {
-              "idempotency_key": {
-                "type": "string"
-              },
-              "execution": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "worker_id": {
-                    "type": "string"
-                  },
-                  "fence": {
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "id",
-                  "worker_id",
-                  "fence"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [],
-            "additionalProperties": false
-          }
-        },
-        "required": [
-          "agent"
-        ],
-        "additionalProperties": false
-      },
-      "result_schema": {
-        "type": "object",
-        "properties": {
-          "agent": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "kind": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "name",
-              "kind"
-            ],
-            "additionalProperties": false
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "general_template": {
-            "type": "string"
-          },
-          "workflow_additions": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Append one named workflow to general_template to use it as a session template."
-          },
-          "coding_template": {
-            "type": "string",
-            "description": "Optional editable coding workflow. Use session.update to save it as the active body after owner approval."
-          },
-          "instructions": {
-            "type": "string",
-            "description": "What the session follows: the instructions body, then the agent brief under ## Agent brief"
-          },
-          "lease_hours": {
-            "type": "integer"
-          },
-          "body": {
-            "type": "string",
-            "description": "The editable instructions body of the current revision (the built-in default text when is_default)"
-          },
-          "revision": {
-            "type": "integer",
-            "description": "Current revision; 0 while the built-in default was never changed. Pass it as expected_revision to session.update."
-          },
-          "is_default": {
-            "type": "boolean",
-            "description": "True when the body is Crew's built-in default"
-          },
-          "edited_by": {
-            "type": "string",
-            "description": "Who saved the current revision: reported name (attribution only), owner or a connected agent; empty at revision 0"
-          },
-          "edited_at": {
-            "type": "string",
-            "description": "When; empty at revision 0"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "rewrite_prompt": {
-            "type": "string",
-            "description": "The prompt the reader copies to ask an agent to rewrite the instructions at this revision"
-          }
-        },
-        "required": [
-          "agent",
-          "prompt",
-          "coding_template",
-          "instructions",
-          "lease_hours",
-          "body",
-          "revision",
-          "is_default"
-        ],
-        "additionalProperties": false
-      },
-      "authority": "shared_mcp",
-      "revision": "session",
-      "idempotency": "optional",
-      "result": {
-        "type": "object",
-        "properties": {
-          "agent": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "kind": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "name",
-              "kind"
-            ],
-            "additionalProperties": false
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "general_template": {
-            "type": "string"
-          },
-          "workflow_additions": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Append one named workflow to general_template to use it as a session template."
-          },
-          "coding_template": {
-            "type": "string",
-            "description": "Optional editable coding workflow. Use session.update to save it as the active body after owner approval."
-          },
-          "instructions": {
-            "type": "string",
-            "description": "What the session follows: the instructions body, then the agent brief under ## Agent brief"
-          },
-          "lease_hours": {
-            "type": "integer"
-          },
-          "body": {
-            "type": "string",
-            "description": "The editable instructions body of the current revision (the built-in default text when is_default)"
-          },
-          "revision": {
-            "type": "integer",
-            "description": "Current revision; 0 while the built-in default was never changed. Pass it as expected_revision to session.update."
-          },
-          "is_default": {
-            "type": "boolean",
-            "description": "True when the body is Crew's built-in default"
-          },
-          "edited_by": {
-            "type": "string",
-            "description": "Who saved the current revision: reported name (attribution only), owner or a connected agent; empty at revision 0"
-          },
-          "edited_at": {
-            "type": "string",
-            "description": "When; empty at revision 0"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "rewrite_prompt": {
-            "type": "string",
-            "description": "The prompt the reader copies to ask an agent to rewrite the instructions at this revision"
-          }
-        },
-        "required": [
-          "agent",
-          "prompt",
-          "coding_template",
-          "instructions",
-          "lease_hours",
-          "body",
-          "revision",
-          "is_default"
-        ],
-        "additionalProperties": false
-      },
-      "description": "Saves an active bot or external agent's session instructions as a new immutable revision. Send exactly one of instructions, restore_revision or restore_default. expected_revision (top level) is required and must equal the current revision from crew_read session (0 while the built-in default was never changed); otherwise HTTP 409: reread and reassess. Appends a session.update event on the agent. Rewrite instructions only when the owner asks, show the owner the new text and save it after the owner approves. Returns the session object."
-    },
     "task.comment": {
       "data_schema": {
         "type": "object",
@@ -3791,10 +3421,6 @@
           "agent": {
             "type": "string"
           },
-          "promote_external_revision": {
-            "type": "integer",
-            "description": "Explicitly promote the selected active manual agent during initial dispatcher setup, guarded by its current revision."
-          },
           "dispatch_mode": {
             "enum": [
               "native",
@@ -3954,6 +3580,10 @@
             },
             "required": [],
             "additionalProperties": false
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Enable or disable automatic webhook wakes for this mapping."
           }
         },
         "required": [
@@ -5967,9 +5597,6 @@
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$"
           },
-          "session_guide_off": {
-            "type": "boolean"
-          },
           "language": {
             "enum": [
               "",
@@ -5977,33 +5604,6 @@
               "de",
               "it"
             ]
-          },
-          "agent_tap": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "all": {
-                "enum": [
-                  "open_agent",
-                  "show_tasks",
-                  "copy_prompt"
-                ]
-              },
-              "agents": {
-                "type": "object",
-                "maxProperties": 200,
-                "additionalProperties": {
-                  "enum": [
-                    "open_agent",
-                    "show_tasks",
-                    "copy_prompt"
-                  ]
-                }
-              }
-            }
           },
           "hidden_help": {
             "type": [
@@ -6750,16 +6350,13 @@
               "name": {
                 "type": "string"
               },
-              "brief": {
-                "type": "string"
-              },
-              "workflow": {
-                "type": "string"
-              },
               "revision": {
                 "type": "integer"
               },
               "execution_guidance": {
+                "type": "string"
+              },
+              "instructions": {
                 "type": "string"
               }
             },
@@ -7239,6 +6836,26 @@
       "revision": "execution",
       "idempotency": "required",
       "key": true
+    },
+    "agent.restore": {
+      "description": "Restore an earlier revision from agent_revisions onto an agent, creating a new revision.",
+      "authority": "shared_mcp",
+      "revision": "required",
+      "data_schema": {
+        "type": "object",
+        "properties": {
+          "revision_id": {
+            "type": "string",
+            "description": "ID of the agent_revisions record to restore."
+          }
+        },
+        "required": [
+          "revision_id"
+        ]
+      },
+      "result_schema": {
+        "$ref": "#/$defs/agents"
+      }
     }
   },
   "write_envelope": {

@@ -54,18 +54,18 @@ var crewSQLViews = func() []sqlread.View {
 	}
 	f := strings.Fields
 	return []sqlread.View{
-		{Name: "agents", Table: "crew_agents", Columns: cols(f("name brief kind startup_disabled"), archive)},
+		{Name: "agents", Table: "crew_agents", Columns: cols(f("name instructions"), archive)},
+		{Name: "agent_revisions", Table: "crew_agent_revisions", Columns: cols(f("agent name instructions actor reported_agent reason"))},
 		{Name: "buckets", Table: "crew_buckets", Columns: cols(f("name purpose responsible_agent"), archive)},
 		{Name: "notes", Table: "crew_notes", Columns: cols(f("bucket title body links"), archive)},
 		{Name: "note_revisions", Table: "crew_note_revisions", Columns: cols(f("note title body links actor reported_agent reason"))},
-		{Name: "session_revisions", Table: "crew_session_revisions", Columns: cols(f("agent instructions is_default actor reported_agent reason"))},
 		{Name: "tasks", Table: "crew_tasks", Columns: cols(f("title description assigned_agent created_by_agent labels status draft draft_options draft_selection draft_recipient links readiness waiting_reason wake_generation execution_required_generation bot_handoffs handoff_limited comment_wake_generation comment_wake_event claimed_by claimed_at claim_until held_since review_mode approved_by approved_at"), archive)},
 		{Name: "events", Table: "crew_events", Columns: cols(f("parent action body actor reported_agent reason changes"))},
 		{Name: "reviews", Table: "crew_reviews", Columns: cols(f("task draft attachments selection recipient options option_decisions status decision_note decided_by decided_at requested_by reported_agent"))},
 		{Name: "attachments", Table: "crew_attachments", Columns: cols(f("parent_kind parent name media_type image width height size sha256 position actor reported_agent via_upload_link"), archive)},
 		{Name: "artifacts", Table: "crew_artifacts", Columns: cols(f("title body sources status published_title published_body published_files published_at published_by published_revision revoked_at revoked_by view_count last_viewed_at created_by_agent actor expires_at replaces"), archive)},
 		{Name: "webhook_configs", Table: "crew_webhook_configs", Columns: cols(f("agent adapter subscriptions enabled destination_version scope sync_status routine_ref dispatch_mode instructions role_instructions reporting_instructions previous_instructions instruction_revision applied_revision managed_hash applied_hash test_event_id runtime_event_id runtime_epoch runtime_context runtime_reported_at runtime_destination_version runtime_instruction_revision runtime_native_handoff runtime_execution_protocol runtime_parent_wake"))},
-		{Name: "webhook_mappings", Table: "crew_webhook_mappings", Columns: cols(f("agent bot_ref bot_name"))},
+		{Name: "webhook_mappings", Table: "crew_webhook_mappings", Columns: cols(f("agent bot_ref bot_name enabled"))},
 		{Name: "webhook_routing", Table: "crew_webhook_routing", Columns: cols(f("singleton instance_id epoch triage_agent paused max_bot_handoffs"))},
 		{Name: "webhook_deliveries", Table: "crew_webhook_deliveries", Columns: cols(f("config task agent target_kind generation epoch event_id payload state destination_version attempts retry_cycle next_attempt_at deadline_at lease_until last_error accepted_at"))},
 		{Name: "webhook_attempts", Table: "crew_webhook_attempts", Columns: cols(f("delivery phase attempt retry_cycle status_code error_code started_at finished_at"))},

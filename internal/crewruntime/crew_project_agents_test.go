@@ -70,84 +70,57 @@ func assertClaimRefusal(t *testing.T, body map[string]any, code, claimedBy strin
 	}
 }
 
-func TestAgentKindsNeverWakeNonBots(t *testing.T) {
+func TestWebhookMappingEnabledControlsWake(t *testing.T) {
 	a, _, _, _ := webhookFixture(t)
-	// A second bot with a mapping is woken, as before.
 	bot := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-second-bot"}, 200)
-	if bot["kind"] != "bot" {
-		t.Fatal("agent.create must default to bot", bot)
+	if bot["webhook_active"] != false {
+		t.Fatal("new agent must start without webhook active", bot)
 	}
-	webhookOperation(t, a, "webhook.mapping.update", "", 0, map[string]any{"agent": bot["id"], "bot_ref": "synthetic-bot-two"}, "")
+	webhookOperation(t, a, "webhook.mapping.update", "", 0, map[string]any{"agent": bot["id"], "bot_ref": "synthetic-bot-two", "enabled": true}, "")
 	ready := newTask(t, a, map[string]any{"title": "Synthetic bot work", "assigned_agent": bot["id"], "readiness": "ready"})
 	if n := len(apiWebhookDeliveries(t, a, ready["id"].(string))); n != 1 {
-		t.Fatal("mapped bot was not woken once", n)
+		t.Fatal("mapped enabled agent was not woken once", n)
 	}
-	// Changing it to external cancels the queued wake; it keeps its mapping
-	// but is never woken again.
-	before := apiWebhookRecord(t, a, "tasks", ready["id"].(string)).GetInt("wake_generation")
-	updated := crewWrite(t, a, false, "agent.update", bot["id"].(string), int(bot["revision"].(float64)), map[string]any{"kind": "external"}, 200)
-	if updated["kind"] != "external" {
-		t.Fatal("kind not updated", updated)
-	}
-	for _, d := range apiWebhookDeliveries(t, a, ready["id"].(string)) {
-		if d.GetString("state") == "pending" || d.GetString("state") == "in_flight" {
-			t.Fatal("wake to the former bot not cancelled", d.PublicExport())
-		}
-	}
-	if apiWebhookRecord(t, a, "tasks", ready["id"].(string)).GetInt("wake_generation") <= before {
-		t.Fatal("generation not advanced when the agent stopped being a bot")
-	}
-	if events := eventsOf(t, a, bot["id"].(string), "agent.update"); len(events) != 1 || !strings.Contains(events[0].GetString("changes"), `"kind":"external"`) {
-		t.Fatal("kind change not audited")
-	}
-	again := newTask(t, a, map[string]any{"title": "Synthetic external work", "assigned_agent": bot["id"], "readiness": "ready"})
-	if n := len(apiWebhookDeliveries(t, a, again["id"].(string))); n != 0 {
-		t.Fatal("external agent with a mapping was woken", n)
-	}
-	// Owner comments on its Ready task never wake it either.
-	sessionWrite(t, a, true, "task.comment", again["id"].(string), int(again["revision"].(float64)), map[string]any{"body": "Synthetic owner note"}, "", 200)
-	if n := len(apiWebhookDeliveries(t, a, again["id"].(string))); n != 0 {
-		t.Fatal("owner comment woke an external agent", n)
-	}
-	// A non-bot cannot get a mapping, cannot be triage or dispatcher; clearing
-	// a leftover mapping stays possible.
-	human := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-human", "kind": "human"}, 200)
-	raw, _ := json.Marshal(map[string]any{"action": "webhook.mapping.update", "expected_revision": 0, "reported_agent": "synthetic", "data": map[string]any{"agent": human["id"], "bot_ref": "synthetic-human-bot"}})
-	a.request(t, "POST", "/api/crew/agent-write", a.token, string(raw), 400)
 	mapping, err := a.app.FindFirstRecordByFilter("crew_webhook_mappings", "agent={:a}", map[string]any{"a": bot["id"]})
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ = json.Marshal(map[string]any{"action": "webhook.mapping.update", "expected_revision": mapping.GetInt("revision"), "reported_agent": "synthetic", "data": map[string]any{"agent": bot["id"], "bot_ref": ""}})
-	a.request(t, "POST", "/api/crew/agent-write", a.token, string(raw), 200)
-	routing, _ := a.app.FindFirstRecordByFilter("crew_webhook_routing", "singleton='routing'")
-	raw, _ = json.Marshal(map[string]any{"action": "webhook.routing.update", "id": routing.Id, "expected_revision": routing.GetInt("revision"), "reported_agent": "synthetic", "data": map[string]any{"triage_agent": human["id"]}})
-	a.request(t, "POST", "/api/crew/agent-write", a.token, string(raw), 400)
+	before := apiWebhookRecord(t, a, "tasks", ready["id"].(string)).GetInt("wake_generation")
+	crewWrite(t, a, false, "webhook.startup.update", bot["id"].(string), int(bot["revision"].(float64)), map[string]any{"enabled": false, "mapping_revision": mapping.GetInt("revision")}, 200)
+	for _, d := range apiWebhookDeliveries(t, a, ready["id"].(string)) {
+		if d.GetString("state") == "pending" || d.GetString("state") == "in_flight" {
+			t.Fatal("wake to disabled agent not cancelled", d.PublicExport())
+		}
+	}
+	if apiWebhookRecord(t, a, "tasks", ready["id"].(string)).GetInt("wake_generation") <= before {
+		t.Fatal("generation not advanced when webhook startup was disabled")
+	}
+	again := newTask(t, a, map[string]any{"title": "Synthetic disabled work", "assigned_agent": bot["id"], "readiness": "ready"})
+	if n := len(apiWebhookDeliveries(t, a, again["id"].(string))); n != 0 {
+		t.Fatal("disabled agent with a mapping was woken", n)
+	}
+	// Owner comments on its Ready task never wake it either.
+	sessionWrite(t, a, true, "task.comment", again["id"].(string), int(again["revision"].(float64)), map[string]any{"body": "Synthetic owner note"}, "", 200)
+	if n := len(apiWebhookDeliveries(t, a, again["id"].(string))); n != 0 {
+		t.Fatal("owner comment woke a disabled agent", n)
+	}
+	// Retired kind/brief fields are rejected.
 	crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-bad-kind", "kind": "robot"}, 400)
-	// agent.ensure creates with a kind and reads return it.
-	ensured := webhookOperation(t, a, "agent.ensure", "", 0, map[string]any{"name": "synthetic-ensured", "kind": "external"}, "ensure-external")
-	if ensured["kind"] != "external" {
-		t.Fatal("agent.ensure ignored kind", ensured)
+	// agent.ensure creates with unified instructions and reads return it.
+	ensured := webhookOperation(t, a, "agent.ensure", "", 0, map[string]any{"name": "synthetic-ensured", "instructions": "Handle synthetic tasks."}, "ensure-unified")
+	if ensured["instructions"] != "Handle synthetic tasks." {
+		t.Fatal("agent.ensure ignored instructions", ensured)
 	}
-	raw, _ = json.Marshal(map[string]any{"collection": "agents", "id": ensured["id"], "fields": []string{"name", "kind"}})
+	raw, _ := json.Marshal(map[string]any{"collection": "agents", "id": ensured["id"], "fields": []string{"name", "instructions"}})
 	got := a.request(t, "POST", "/api/crew/read", a.token, string(raw), 200)["items"].([]any)[0].(map[string]any)
-	if got["kind"] != "external" {
-		t.Fatal("read lacks kind", got)
-	}
-}
-
-func TestDispatcherStopsWhenNoLongerABot(t *testing.T) {
-	a, config, _, _ := webhookFixture(t)
-	agent := apiWebhookRecord(t, a, "agents", config.GetString("agent"))
-	crewWrite(t, a, false, "agent.update", agent.Id, agent.GetInt("revision"), map[string]any{"kind": "external"}, 200)
-	if apiWebhookRecord(t, a, "webhook_configs", config.Id).GetBool("enabled") {
-		t.Fatal("integration still enabled with a non-bot dispatcher")
+	if got["instructions"] != "Handle synthetic tasks." {
+		t.Fatal("read lacks instructions", got)
 	}
 }
 
 func TestProjectAgentClaims(t *testing.T) {
 	a := newTestApp(t)
-	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-project", "kind": "external"}, 200)
+	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-project"}, 200)
 	task := newTask(t, a, map[string]any{"title": "Synthetic ticket", "assigned_agent": agent["id"], "readiness": "ready"})
 	id := task["id"].(string)
 	if task["claim_state"] != "" || task["claimed_by"] != "" || task["claim_until"] != "" {
@@ -232,7 +205,7 @@ func TestProjectAgentClaims(t *testing.T) {
 		t.Fatal("done did not clear the claim", done)
 	}
 	// Another agent cannot claim a task assigned elsewhere.
-	other := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-other", "kind": "external"}, 200)
+	other := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-other"}, 200)
 	second := newTask(t, a, map[string]any{"title": "Synthetic second ticket", "assigned_agent": agent["id"], "readiness": "ready"})
 	sessionWrite(t, a, false, "task.claim", second["id"].(string), int(second["revision"].(float64)), map[string]any{"assigned_agent": other["id"]}, "session-c", 409)
 	// An unassigned task is assigned and claimed, as before plus the claim.
@@ -260,8 +233,8 @@ func TestProjectAgentClaims(t *testing.T) {
 // and audit attribution, even when the editor changes the assignee.
 func TestTaskReassignmentPreservesClaimAndEditor(t *testing.T) {
 	a := newTestApp(t)
-	first := crewOp(t, a, "agent.create", nil, map[string]any{"name": "First", "kind": "external"})
-	second := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Second", "kind": "external"})
+	first := crewOp(t, a, "agent.create", nil, map[string]any{"name": "First"})
+	second := crewOp(t, a, "agent.create", nil, map[string]any{"name": "Second"})
 	id := newTask(t, a, map[string]any{"assigned_agent": first["id"], "readiness": "ready"})["id"].(string)
 	claimed := sessionWrite(t, a, false, "task.claim", id, taskRevision(t, a, id), map[string]any{"assigned_agent": first["id"]}, "claiming chat", 200)
 	for _, owner := range []bool{false, true} {
@@ -284,7 +257,7 @@ func TestTaskReassignmentPreservesClaimAndEditor(t *testing.T) {
 
 func TestClaimRenewedByAttachment(t *testing.T) {
 	a := newTestApp(t)
-	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-attach-project", "kind": "external"}, 200)
+	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-attach-project"}, 200)
 	task := newTask(t, a, map[string]any{"title": "Synthetic attachment ticket", "assigned_agent": agent["id"], "readiness": "ready"})
 	id := task["id"].(string)
 	sessionWrite(t, a, false, "task.claim", id, int(task["revision"].(float64)), map[string]any{"assigned_agent": agent["id"]}, "session-a", 200)
@@ -296,33 +269,19 @@ func TestClaimRenewedByAttachment(t *testing.T) {
 	}
 }
 
-func TestSessionInstructionsRead(t *testing.T) {
+func TestAgentLookupByNameOrID(t *testing.T) {
 	a := newTestApp(t)
-	a.app.Settings().Meta.AppURL = "https://crew-dev.example.test"
-	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-repo", "brief": "Synthetic brief: run the synthetic tests.", "kind": "external"}, 200)
-	for _, ref := range []any{"synthetic-repo", agent["id"]} {
-		raw, _ := json.Marshal(map[string]any{"collection": "session", "agent": ref})
-		got := a.request(t, "POST", "/api/crew/read", a.token, string(raw), 200)
-		prompt := got["prompt"].(string)
-		for _, want := range []string{"You are synthetic-repo in PocketContext Crew.", "only the authenticated Crew MCP connection configured for https://crew-dev.example.test/mcp", "Before any Crew read or write", "stop and ask me", `"collection":"session","agent":"synthetic-repo"`, "relevant notes", "last_saved_step", "already selected a Ready task by ID or title", "task.claim", "UUID", "Reuse the exact holder", "save the outcome and next step"} {
-			if !strings.Contains(prompt, want) {
-				t.Fatalf("session prompt lacks %q: %s", want, prompt)
-			}
+	agent := crewWrite(t, a, false, "agent.create", "", 0, map[string]any{"name": "synthetic-repo", "instructions": "Run the synthetic tests."}, 200)
+	for _, ref := range []any{"synthetic-repo", "SYNTHETIC-REPO", agent["id"]} {
+		raw, _ := json.Marshal(map[string]any{"collection": "agents", "id": ref})
+		items := a.request(t, "POST", "/api/crew/read", a.token, string(raw), 200)["items"].([]any)
+		if len(items) != 1 {
+			t.Fatalf("lookup %v returned %d items", ref, len(items))
 		}
-		if got["lease_hours"] != float64(2) || dig(got, "agent", "id") != agent["id"] || dig(got, "agent", "name") != "synthetic-repo" || dig(got, "agent", "kind") != "external" {
-			t.Fatal("session agent", got)
-		}
-		instructions, _ := got["instructions"].(string)
-		if strings.Contains(strings.ToLower(instructions), "zellij") {
-			t.Fatal("session instructions include terminal pane metadata")
-		}
-		for _, part := range []string{"## Agent brief\n\nSynthetic brief: run the synthetic tests.", "unique reported_agent", "task.claim_renew", "task.release", "approval for external actions"} {
-			if !strings.Contains(instructions, part) {
-				t.Fatalf("instructions lack %q", part)
-			}
+		got := items[0].(map[string]any)
+		if got["id"] != agent["id"] || got["name"] != "synthetic-repo" || got["instructions"] != "Run the synthetic tests." {
+			t.Fatalf("lookup %v got %v", ref, got)
 		}
 	}
-	a.request(t, "POST", "/api/crew/read", a.token, `{"collection":"session","agent":"synthetic-missing"}`, 404)
-	a.request(t, "POST", "/api/crew/read", a.token, `{"collection":"session"}`, 400)
-	a.request(t, "POST", "/api/crew/read", a.token, `{"collection":"tasks","agent":"synthetic-repo"}`, 400)
+	a.request(t, "POST", "/api/crew/read", a.token, `{"collection":"session","agent":"synthetic-repo"}`, 400)
 }

@@ -38,11 +38,11 @@ func TestHiddenHelpSetting(t *testing.T) {
 
 	updated := crewWrite(t, a, false, "settings.update", id, rev, map[string]any{"hidden_help": []any{"page.home", "home.guide_row", "page.home"}}, 200)
 	got, _ := json.Marshal(updated["hidden_help"])
-	if string(got) != `["page.home","home.guide_row"]` || updated["revision"] != float64(rev+1) || updated["session_guide_off"] != false {
+	if string(got) != `["page.home","home.guide_row"]` || updated["revision"] != float64(rev+1) {
 		t.Fatalf("settings.update hidden_help %s %v", got, updated)
 	}
-	// Show all help again: one write clears the list and the session guide.
-	cleared := crewWrite(t, a, false, "settings.update", id, rev+1, map[string]any{"hidden_help": []any{}, "session_guide_off": false}, 200)
+	// Show all help again: one write clears the list.
+	cleared := crewWrite(t, a, false, "settings.update", id, rev+1, map[string]any{"hidden_help": []any{}}, 200)
 	if raw, _ := json.Marshal(cleared["hidden_help"]); string(raw) != "[]" {
 		t.Fatalf("cleared hidden_help %s", raw)
 	}

@@ -783,7 +783,7 @@ func execHandle(app core.App, b map[string]any, actor string) (map[string]any, e
 	if action == "execution.begin" {
 		ns := strField(result, "next_step")
 		if ns == "work" || ns == "self_work" {
-			ac, err := sessionExecutionContext(app, strField(result, "recipient_agent_id"))
+			ac, err := agentExecutionContext(app, strField(result, "recipient_agent_id"))
 			if err != nil {
 				return nil, err
 			}

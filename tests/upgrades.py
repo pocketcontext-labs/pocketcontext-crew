@@ -225,13 +225,18 @@ def rehearse(target, previous, root):
         with closing(sqlite3.connect((backup / 'pocketcontext.db').as_uri()+'?mode=ro',uri=True)) as old, closing(sqlite3.connect(old_db.as_uri()+'?mode=ro',uri=True)) as current:
             for name in CREW_TABLES:
                 columns = [row[1] for row in old.execute('PRAGMA table_info("' + name + '")')]
+                if name == 'crew_agents':
+                    # 0.50.0 unified brief into instructions and dropped brief/kind/startup_disabled.
+                    columns = ['instructions' if c == 'brief' else c for c in columns]
                 projection = ','.join('"' + column + '"' for column in columns)
                 rows = current.execute('SELECT ' + projection + ' FROM "' + name + '" ORDER BY id').fetchall()
                 assert rows == before[name], ('Crew rows/history changed during migration', name)
             assert current.execute("SELECT count(*) FROM crew_tasks WHERE readiness != 'waiting' OR wake_generation != 0").fetchone() == (0,)
             assert current.execute('SELECT count(*) FROM crew_webhook_deliveries').fetchone() == (0,)
-            # 0.18.0: every existing agent is a bot and no task carries a claim.
-            assert current.execute("SELECT kind, count(*) FROM crew_agents GROUP BY kind").fetchall() == [('bot', 2)]
+            # 0.50.0: unified instructions on crew_agents + snapshots in crew_agent_revisions; legacy fields/tables dropped.
+            agent_cols = {row[1] for row in current.execute('PRAGMA table_info("crew_agents")')}
+            assert 'instructions' in agent_cols and not ({'brief', 'kind', 'startup_disabled'} & agent_cols), agent_cols
+            assert current.execute('SELECT count(*) FROM crew_agent_revisions').fetchone() == (2,)
             assert current.execute("SELECT count(*) FROM crew_tasks WHERE claimed_by != '' OR claim_until != ''").fetchone() == (0,)
             # 0.19.0: tasks keep their status and gain an empty approval; status
             # accepts wont_do. 0.23.0 drops the release column again (labels).
@@ -252,9 +257,8 @@ def rehearse(target, previous, root):
             assert current.execute("SELECT count(*) FROM crew_artifacts").fetchone() == (0,)
             attachment_fields = json.loads(current.execute("SELECT fields FROM _collections WHERE name='crew_attachments'").fetchone()[0])
             assert next(f for f in attachment_fields if f['name'] == 'parent_kind')['values'] == ['task', 'note', 'artifact']
-            # 0.21.0: session instructions start empty, so every agent uses the built-in default.
-            assert current.execute("SELECT count(*) FROM _migrations WHERE file='1801500000_crew_session_instructions.js'").fetchone() == (1,)
-            assert current.execute('SELECT count(*) FROM crew_session_revisions').fetchone() == (0,)
+            # 0.50.0 retired crew_session_revisions after migrating into crew_agent_revisions.
+            assert current.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='crew_session_revisions'").fetchone() == (0,)
             # 0.22.0: artifacts gain expiry, update drafts and archiving.
             assert current.execute("SELECT count(*) FROM _migrations WHERE file='1801600000_crew_artifact_lifecycle.js'").fetchone() == (1,)
             artifact_fields = {f['name']: f['type'] for f in json.loads(current.execute("SELECT fields FROM _collections WHERE name='crew_artifacts'").fetchone()[0])}
@@ -263,18 +267,13 @@ def rehearse(target, previous, root):
             # 0.23.0: the task release column is gone (releases are labels).
             assert current.execute("SELECT count(*) FROM _migrations WHERE file='1801700000_crew_task_release_labels.js'").fetchone() == (1,)
             assert 'release' not in [row[1] for row in current.execute('PRAGMA table_info("crew_tasks")')]
-            # 0.26.0: the session guide's "Don't show this again" is a setting, off by default.
-            assert current.execute("SELECT count(*) FROM _migrations WHERE file='1801800000_crew_session_guide_setting.js'").fetchone() == (1,)
-            assert current.execute('SELECT session_guide_off FROM crew_settings').fetchall() == [(0,)]
-            # 0.36.0: the reader's language and agent tap choice are settings, empty by default.
-            assert current.execute("SELECT count(*) FROM _migrations WHERE file='1801900000_crew_reader_preferences.js'").fetchone() == (1,)
-            assert current.execute("SELECT language, coalesce(agent_tap, 'null') FROM crew_settings").fetchall() in ([('', 'null')], [('', '')]), current.execute('SELECT language, agent_tap FROM crew_settings').fetchall()
-            # 0.37.0: the help panels the owner hid are a setting, empty by default.
-            assert current.execute("SELECT count(*) FROM _migrations WHERE file='1802000000_crew_hidden_help.js'").fetchone() == (1,)
+            # 0.37.0 + 0.50.0: language, instance line and hidden_help live on crew_settings; session_guide_off and agent_tap retired.
+            assert current.execute("SELECT count(*) FROM _migrations WHERE file='1803100000_crew_agent_identity.js'").fetchone() == (1,)
             settings_fields = {f['name']: f['type'] for f in json.loads(current.execute("SELECT fields FROM _collections WHERE name='crew_settings'").fetchone()[0])}
+            assert 'session_guide_off' not in settings_fields and 'agent_tap' not in settings_fields, settings_fields
             assert settings_fields.get('instance_line_visible') == 'bool', settings_fields
             assert settings_fields.get('instance_line_color') == 'text', settings_fields
-            assert current.execute('SELECT instance_line_visible, instance_line_color FROM crew_settings').fetchall() == [(0, '')]
+            assert current.execute('SELECT language, instance_line_visible, instance_line_color FROM crew_settings').fetchall() == [('', 0, '')]
             assert settings_fields.get('hidden_help') == 'json', settings_fields
             assert current.execute("SELECT coalesce(hidden_help, 'null') FROM crew_settings").fetchall() in ([('null',)], [('',)]), current.execute('SELECT hidden_help FROM crew_settings').fetchall()
             assert current.execute("SELECT selection, recipient FROM crew_reviews").fetchall() == [('any', '')]
@@ -282,8 +281,7 @@ def rehearse(target, previous, root):
             instructions, subscriptions, enabled, managed_hash = current.execute(
                 "SELECT instructions, subscriptions, enabled, managed_hash FROM crew_webhook_configs WHERE scope='global'").fetchone()
             assert 'id:"execution"' in instructions and 'capabilities_digest' in instructions and not enabled
-            assert 'agent_context.brief' in instructions and 'execution_guidance' in instructions
-            assert current.execute("SELECT count(*) FROM _migrations WHERE file='1802500000_crew_agent_context_instructions.js'").fetchone() == (1,)
+            assert 'agent_context.instructions' in instructions and 'execution_guidance' in instructions
             assert managed_hash == hashlib.sha256(instructions.encode('utf-8')).hexdigest()
             assert 'comment' not in json.loads(subscriptions or '[]')
             assert current.execute("SELECT max_bot_handoffs FROM crew_webhook_routing").fetchall() == [(4,)]
