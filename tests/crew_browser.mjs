@@ -473,18 +473,19 @@ try {
  await page.getByText('./pocketcontext-crew skill',{exact:true}).waitFor();
  assert.equal(await page.getByText('/mcp').count(),0,'Install without a domain shows an MCP address');
  assert.equal(await page.getByRole('region',{name:'Connected apps'}).count(),0);
- await page.getByText('Advanced & automation (Webhooks, desktop clients, files)',{exact:true}).click();
- await page.getByRole('button',{name:'Set up automatic wake-ups',exact:true}).click();
+ await page.getByRole('radio',{name:'Grok',exact:true}).click();
  const integration=page.getByRole('region',{name:'Grok Bot integration'});
  await integration.getByRole('combobox',{name:'Crew dispatcher',exact:true}).selectOption({label:'Build'});
  await page.getByText('Dispatcher changed. Connect its routine before enabling delivery.',{exact:true}).waitFor();
+ // Dispatch path and bot mappings live inside Advanced settings and recovery.
+ await integration.getByText('Advanced settings and recovery',{exact:true}).click();
  await integration.getByRole('combobox',{name:'Dispatch path',exact:true}).selectOption('parent_bridge');
  await page.getByText('Dispatch path changed. Apply the current instructions and test again. Credentials were preserved.',{exact:true}).waitFor();
  // The select re-renders from the saved integration just after the toast appears.
  await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.value==='parent_bridge'),undefined,{timeout:5000});
  assert.equal(await integration.getByRole('combobox',{name:'Dispatch path',exact:true}).inputValue(),'parent_bridge');
- // One step at a time: close the dispatcher step just used, leaving only the first incomplete one.
- await integration.getByRole('button',{name:/Choose your dispatcher/}).click();
+ // One step at a time: open Step 2 (Prepare Grok) to inspect the setup prompt while future steps stay collapsed.
+ await integration.getByRole('button',{name:/Prepare Grok/}).click();
  await copyButton(integration, 'Copy setup prompt').waitFor();
  assert.equal(await integration.getByLabel('Connection test progress').count(),0,'Future steps show titles only');
  await snap('crew-parent-bridge-setup');
@@ -493,14 +494,12 @@ try {
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'Connect horizontal overflow at 390');
  await snap('crew-parent-bridge-setup-390');
  await page.setViewportSize({width:1440,height:1000});
- await integration.getByRole('button',{name:/Verify the connection/}).click();
+ await integration.getByRole('button',{name:/Test & enable delivery/}).click();
  await integration.getByLabel('Connection test progress').waitFor();
  assert.equal(await integration.getByRole('button',{name:'Send test',exact:true}).isDisabled(),true);
- await integration.getByRole('button',{name:/Enable future notifications/}).click();
  assert.equal(await integration.getByRole('button',{name:'Enable delivery',exact:true}).isDisabled(),true);
  assert.equal(writeActions.includes('webhook.test'),false,'Setup controls unexpectedly sent a test');
  // Bot mappings: no placeholder reads as a name; a display name is saved as bot_name.
- await integration.getByText('Advanced settings and recovery',{exact:true}).click();
  const learnMapping=integration.getByRole('form',{name:'Learn routing'});
  await learnMapping.waitFor();
  assert.equal(await integration.getByText(/^(Grok Bot reference|Connected Grok Bot)$/).count(),0,'no placeholder bot names');
@@ -512,14 +511,15 @@ try {
  await learnMapping.locator('p').filter({hasText:'Synthetic Learn Grok'}).waitFor();
  await learnMapping.scrollIntoViewIfNeeded();
  await snapView('crew-bot-mapping-card');
- // Wake rules sit outside Advanced with recommended values and one Save; Reset only fills the form.
- const wakeRules=integration.getByRole('form',{name:'Wake rules'});
+ // Shared wake rules sit outside Grok Advanced with recommended values and one Save; Reset only fills the form.
+ const sharedWakeRegion=page.getByRole('region',{name:'When agents wake up'});
+ await sharedWakeRegion.getByText('Customize',{exact:true}).click();
+ const wakeRules=sharedWakeRegion.getByRole('form',{name:'Shared wake rules'});
  assert.equal(await wakeRules.evaluate(f=>!!f.closest('.crew-webhooks details')),false,'wake rules outside Advanced');
  assert.equal(await wakeRules.getByRole('button',{name:'Reset to recommended'}).isDisabled(),true,'new installs use the recommended rules');
  assert.equal(await wakeRules.getByRole('button',{name:'Save wake rules'}).isDisabled(),true);
  const wakeWrites=writeActions.length;
  await wakeRules.getByRole('checkbox',{name:/^Owner comment/}).check();
- await wakeRules.getByText(/^Saving changed wake rules/).waitFor();
  for(const width of [1280,390]){
   await page.setViewportSize({width,height:900});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false,`Wake rules horizontal overflow at ${width}`);
@@ -528,7 +528,6 @@ try {
  await page.setViewportSize({width:1440,height:1000});
  await wakeRules.getByRole('button',{name:'Reset to recommended'}).click();
  assert.equal(await wakeRules.getByRole('checkbox',{name:/^Owner comment/}).isChecked(),false);
- assert.equal(await wakeRules.getByText(/^Saving changed wake rules/).count(),0);
  assert.equal(writeActions.length,wakeWrites,'Wake rules changed nothing before Save');
  for(const width of [1440,390,320]){
   await page.setViewportSize({width,height:900});
@@ -1687,12 +1686,12 @@ try {
  await dialog().locator('.crew-attachments').scrollIntoViewIfNeeded();
  await snapView('upload-link-task-files-1440');
  await close();await dialog().waitFor({state:'hidden'});
- // File settings on the Connect page (Manage upload links' address): focused
- // once, then the address drops the section; usage, limit and the used link.
+ // File settings under Settings (Manage upload links' #/connect?section=files redirects here):
+ // focused once, then the address drops the section; usage, limit and the used link.
  await page.goto(base+'/#/connect?section=files');
  const fileSettings=page.getByRole('region',{name:'Files'});
  await page.waitForFunction(()=>document.activeElement?.id==='crew-file-settings');
- await page.waitForFunction(()=>location.hash==='#/connect');
+ await page.waitForFunction(()=>location.hash==='#/settings');
  await fileSettings.getByText(/ of 5\.0 GB used$/).waitFor();
  await fileSettings.getByText(/^Recent used, expired or revoked links/).click();
  const recentLinks=fileSettings.getByRole('list',{name:'Recent upload links'});
