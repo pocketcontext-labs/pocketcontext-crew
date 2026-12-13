@@ -200,7 +200,7 @@ func PublicRoute(method, p string) bool {
 	}
 	// /api/crew/attachment checks the sign-in itself (auth header or a
 	// short-lived file token from /api/files/token).
-	if read && (p == "/api/realtime" || p == "/api/crew/schema" || p == "/api/crew/attachment" || p == "/api/crew/artifact-links" || p == "/api/crew/portable-backup") {
+	if read && (p == "/api/realtime" || p == "/api/crew/schema" || p == "/api/crew/attachment" || p == "/api/crew/artifact-links" || p == "/api/crew/portable-backup" || p == "/api/crew/wake-status" || p == "/.well-known/drop/wake") {
 		return true
 	}
 	// Published artifact pages and their images: token-scoped, read-only and
@@ -217,6 +217,9 @@ func PublicRoute(method, p string) bool {
 			return true
 		// Signs a 5-minute preview link for one HTML or SVG attachment (signed in).
 		case "/api/crew/attachment-preview":
+			return true
+		// Owner-only local watcher wake token mint/rotate and doorbell test.
+		case "/api/crew/wake-token", "/api/crew/wake-test":
 			return true
 		}
 	}

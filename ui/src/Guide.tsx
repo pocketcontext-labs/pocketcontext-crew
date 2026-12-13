@@ -29,24 +29,28 @@ const pageViews: Record<HelpPageTopic, View> = {
 
 const flow = (): { title: string; detail: string }[] => [
   {
-    title: t("You create a task"),
-    detail: t("Describe the work on the Tasks board and assign an agent."),
-  },
-  {
-    title: t("An agent drafts it"),
+    title: t("Connect once"),
     detail: t(
-      "A connected agent does the work and sends a draft for approval.",
+      "Add Crew’s MCP address to Claude, Codex, Antigravity, ChatGPT, or Grok.",
     ),
   },
   {
-    title: t("You approve"),
+    title: t("Assign a Ready task"),
     detail: t(
-      "Read the exact draft, then approve it, ask for changes or reject it.",
+      "Describe the work on the Tasks board, assign an agent, and mark it Ready.",
     ),
   },
   {
-    title: t("The result is saved as a note"),
-    detail: t("You or the agent keep what's worth remembering as a note."),
+    title: t("Your agent works"),
+    detail: t(
+      "Either talk to it in chat, let Local Watcher wake your computer, or let Grok wake your bot.",
+    ),
+  },
+  {
+    title: t("Approve & remember"),
+    detail: t(
+      "Review the draft, approve or ask for changes, and keep learnings in Notes.",
+    ),
   },
 ];
 
@@ -110,6 +114,13 @@ export default function Guide() {
     target?.scrollIntoView?.({ block: "start" });
   }, [topic]);
 
+  const openPages = Boolean(
+    topic && (pageTopics as readonly string[]).includes(topic),
+  );
+  const openGlossary = Boolean(
+    topic && (glossaryTopics as readonly string[]).includes(topic),
+  );
+
   return (
     <div className="space-y-6">
       <section className="pc-card p-5 sm:p-6 space-y-4" aria-labelledby="guide-how">
@@ -137,6 +148,56 @@ export default function Guide() {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section
+        className="pc-card p-5 sm:p-6 space-y-3"
+        aria-labelledby="guide-modes"
+      >
+        <h2 id="guide-modes" className="text-base font-semibold m-0">
+          {t("Three ways to run your agents")}
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="rounded-xl border border-[var(--pc-border)] bg-[var(--pc-surface-subtle)]/40 p-3.5 space-y-1">
+            <strong className="block text-sm font-semibold text-[var(--pc-text)]">
+              {t("1. Manual in chat")}
+            </strong>
+            <p className="text-xs text-[var(--pc-text-muted)] m-0 leading-relaxed">
+              {t(
+                "Zero extra setup after connecting MCP. Open any chat in Claude, ChatGPT, Codex, or Antigravity and say “Work as <Agent>”.",
+              )}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[var(--pc-border)] bg-[var(--pc-surface-subtle)]/40 p-3.5 space-y-1">
+            <strong className="block text-sm font-semibold text-[var(--pc-text)]">
+              {t("2. On your computer (Local Watcher)")}
+            </strong>
+            <p className="text-xs text-[var(--pc-text-muted)] m-0 leading-relaxed">
+              {t(
+                "Keep one tiny command running on your Mac or Linux computer so Claude Code, Codex, or Antigravity wakes up automatically whenever a Ready task arrives.",
+              )}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[var(--pc-border)] bg-[var(--pc-surface-subtle)]/40 p-3.5 space-y-1">
+            <strong className="block text-sm font-semibold text-[var(--pc-text)]">
+              {t("3. In the cloud (Grok Bots)")}
+            </strong>
+            <p className="text-xs text-[var(--pc-text-muted)] m-0 leading-relaxed">
+              {t(
+                "Connect one Grok dispatcher bot in 3 steps so your Grok team picks up Ready tasks in the cloud — even when your laptop is closed.",
+              )}
+            </p>
+          </div>
+        </div>
+        <p className="text-xs text-[var(--pc-text-muted)] m-0">
+          <a
+            href={viewHashes.connect}
+            className="font-medium text-[var(--pc-accent)] hover:underline inline-flex items-center gap-1"
+          >
+            {t("Set up connections and automatic wake-ups")}
+            <ArrowUpRight size={13} />
+          </a>
+        </p>
       </section>
 
       <section className="pc-card p-5 sm:p-6 space-y-3" aria-labelledby="guide-know">
@@ -177,62 +238,17 @@ export default function Guide() {
         </ul>
       </section>
 
-      <section
-        className="pc-card p-5 sm:p-6 space-y-3"
-        aria-labelledby="guide-sessions"
+      <details
+        open={openPages}
+        className="pc-card p-4 sm:p-5 space-y-3"
       >
-        <h2 id="guide-sessions" className="text-base font-semibold m-0">
-          {t("Using your agents in chat")}
-        </h2>
-        <ul className="space-y-2.5 text-sm text-[var(--pc-text-muted)] m-0 pl-5 list-disc">
-          <li>
-            <strong className="text-[var(--pc-text)]">
-              {t("Connect your AI app once.")}
-            </strong>{" "}
-            {t(
-              "Add Crew’s MCP address in Claude, ChatGPT, Gemini or your AI app. After that, you never need to copy agent instructions out of Crew.",
-            )}
-          </li>
-          <li>
-            <strong className="text-[var(--pc-text)]">
-              {t("In a new chat:")}
-            </strong>{" "}
-            {t(
-              "Simply say “Work as <Name>” (in any language). The chat reads the agent’s identity, notes and tasks directly from Crew.",
-            )}
-          </li>
-          <li>
-            <strong className="text-[var(--pc-text)]">
-              {t("In a permanent chat, Project or Bot:")}
-            </strong>{" "}
-            {t(
-              "Tell it once to act as that Crew agent and read its identity from Crew. Every update you save in Crew takes effect automatically.",
-            )}
-          </li>
-          <li>
-            <strong className="text-[var(--pc-text)]">
-              {t("Every change keeps history.")}
-            </strong>{" "}
-            {t(
-              "Open any agent’s History tab to inspect or restore earlier versions of its identity.",
-            )}
-          </li>
-          <li>
-            <strong className="text-[var(--pc-text)]">
-              {t("Optional automatic wake-ups.")}
-            </strong>{" "}
-            {t(
-              "If you use Grok Bots, you can configure webhook wake-ups in Connect → Advanced & automation so Ready tasks wake mapped bots automatically.",
-            )}
-          </li>
-        </ul>
-      </section>
-
-      <section className="space-y-3" aria-labelledby="guide-pages">
-        <h2 id="guide-pages" className="text-base font-semibold m-0">
-          {t("Pages")}
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <summary
+          id="guide-pages"
+          className="text-base font-semibold cursor-pointer select-none text-[var(--pc-text)]"
+        >
+          {t("Pages")} ({pageTopics.length})
+        </summary>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
           {pageTopics.map((item) => (
             <Entry key={item} topic={item} current={topic}>
               <a
@@ -245,18 +261,24 @@ export default function Guide() {
             </Entry>
           ))}
         </div>
-      </section>
+      </details>
 
-      <section className="space-y-3" aria-labelledby="guide-words">
-        <h2 id="guide-words" className="text-base font-semibold m-0">
-          {t("Words Crew uses")}
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <details
+        open={openGlossary}
+        className="pc-card p-4 sm:p-5 space-y-3"
+      >
+        <summary
+          id="guide-words"
+          className="text-base font-semibold cursor-pointer select-none text-[var(--pc-text)]"
+        >
+          {t("Words Crew uses")} ({glossaryTopics.length})
+        </summary>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
           {glossaryTopics.map((item) => (
             <Entry key={item} topic={item} current={topic} />
           ))}
         </div>
-      </section>
+      </details>
     </div>
   );
 }

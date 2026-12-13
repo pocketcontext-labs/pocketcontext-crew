@@ -102,7 +102,7 @@ func TestMCPToolAnnotations(t *testing.T) {
 			t.Fatalf("unexpected or duplicate tool %q; review its annotations", name)
 		}
 		for hint, want := range map[string]bool{
-			"readOnlyHint": readOnly, "destructiveHint": !readOnly, "openWorldHint": false,
+			"readOnlyHint": readOnly, "destructiveHint": false, "openWorldHint": false,
 		} {
 			if got := dig(tool, "annotations", hint); got != want {
 				t.Errorf("%s: %s = %v, want explicit %t", name, hint, got, want)

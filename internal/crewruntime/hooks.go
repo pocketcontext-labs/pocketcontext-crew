@@ -37,6 +37,7 @@ func Hooks() appserver.Hooks {
 			}
 			app.Store().Set(portableBackupProjectStore, p)
 			configureWebhookRuntime(app, p, opts.HTTPSDomain)
+			configureWakeStream(app, p)
 			endpoint := ""
 			switch os.Getenv("POCKETCONTEXT_CREW_DEV_WEBHOOK_SIMULATOR") {
 			case "1":
@@ -64,6 +65,9 @@ func Hooks() appserver.Hooks {
 				return err
 			}
 			if err := registerPortableBackupRoute(e); err != nil {
+				return err
+			}
+			if err := registerWakeStreamRoutes(e); err != nil {
 				return err
 			}
 			return readerIcons(e)

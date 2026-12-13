@@ -52,6 +52,7 @@ import {
   lineDiff,
   type ConnectionState,
   type Row,
+  type WakeStatus,
 } from "./crewApi";
 import Connect from "./Connect";
 import Guide from "./Guide";
@@ -81,9 +82,9 @@ import {
   doneColumn,
   isClosed,
 } from "./closedTasks";
+import AgentActivation, { agentChannelStatus } from "./AgentActivation";
 import AgentAssignments from "./AgentAssignments";
-import AgentStartupSettings from "./AgentStartupSettings";
-import UseInChat, { agentStarterExamples } from "./UseInChat";
+import { agentStarterExamples } from "./UseInChat";
 import UndoToast, { messageToastMs } from "./UndoToast";
 import {
   clearedBoard,
@@ -1015,6 +1016,13 @@ export default function CrewWorkspace() {
   const [connectedAppsCount, setConnectedAppsCount] = useState<number | null>(
     null,
   );
+  const [wakeStatus, setWakeStatus] = useState<WakeStatus | null>(null);
+  const refreshWakeStatus = useCallback(() => {
+    void crewApi
+      .wakeStatus()
+      .then((s) => setWakeStatus(s))
+      .catch(() => undefined);
+  }, []);
   const refreshConnectedApps = useCallback(async () => {
     try {
       const apps = await crewApi.connectedApps();
@@ -1445,10 +1453,20 @@ export default function CrewWorkspace() {
       });
   }, [pendingReview, ready, data.reviews]);
   // The section query is consumed once: drop it from the address so a refresh
-  // or Back does not scroll again.
+  // or Back does not scroll again. Storage/files moved into Settings.
   useEffect(() => {
+    if (pendingSection === "files" && view === "connect") {
+      setView("settings");
+      setAddress(viewHashes.settings);
+      return;
+    }
     if (pendingSection && view === "connect") setAddress(viewHashes.connect);
   }, [pendingSection, view]);
+  useEffect(() => {
+    if (view === "agents" || view === "connect") {
+      refreshWakeStatus();
+    }
+  }, [view, saves, refreshWakeStatus]);
   const sectionShown = useCallback(() => setPendingSection(null), []);
   // Bring the asked-for column into view, focus it and highlight it briefly.
   // The address effect above has already dropped `column` from the address, so
@@ -2406,10 +2424,7 @@ export default function CrewWorkspace() {
           })}
         </nav>
 
-        <div className="crew-sidebar-bottom pt-4 mt-3 border-t border-[var(--pc-border)] space-y-0.5">
-          <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--pc-text-muted)]">
-            {t("Workspace")}
-          </div>
+        <div className="crew-sidebar-bottom pt-3 mt-3 border-t border-[var(--pc-border)] space-y-0.5">
           {secondaryNav.map(([key, label, icon]) => {
             const active = view === key;
             return (
@@ -2894,6 +2909,11 @@ export default function CrewWorkspace() {
           {view === "settings" && (
             <Settings
               agents={data.agents}
+              tasks={[...data.tasks, ...archived.tasks]}
+              notes={[...data.notes, ...archived.notes]}
+              connection={connection}
+              focusFiles={pendingSection === "files"}
+              onFilesFocused={sectionShown}
               serverVersion={serverVersion}
               onSignOut={() => api.logout()}
             />
@@ -3727,6 +3747,7 @@ export default function CrewWorkspace() {
                     undefined,
                     markdownText,
                   );
+                  const channel = agentChannelStatus(x, wakeStatus);
                   return (
                     <div
                       className="crew-agent-tile pc-card p-4 flex flex-col justify-between hover:border-[var(--pc-border-strong)] transition-colors"
@@ -3746,11 +3767,15 @@ export default function CrewWorkspace() {
                               <h2 className="text-sm font-semibold text-[var(--pc-text)] truncate m-0">
                                 {val(x, "name")}
                               </h2>
-                              {x.webhook_active === true && (
-                                <span className="pc-chip pc-chip--accent shrink-0">
-                                  {t("Auto")}
-                                </span>
-                              )}
+                              <span
+                                className={`pc-chip shrink-0 ${
+                                  channel.kind === "manual"
+                                    ? "pc-chip--neutral"
+                                    : "pc-chip--accent"
+                                }`}
+                              >
+                                {channel.label}
+                              </span>
                             </div>
                             <small className="block text-[11px] text-[var(--pc-text-muted)]">
                               {summary}
@@ -3914,6 +3939,8 @@ export default function CrewWorkspace() {
               void archiveFromApproval(review, task)
             }
             close={closeDialog}
+            connection={connection}
+            wakeStatus={wakeStatus}
             mcpConnected={
               connection.kind === "mcp"
                 ? connectedAppsCount === null
@@ -3976,6 +4003,8 @@ type EditorProps = {
   /** Archive task from a pending review's More menu (0.40.0). */
   archiveReviewTask?: (review: Row, task: Row) => void;
   close: () => void;
+  connection: ConnectionState;
+  wakeStatus: WakeStatus | null;
   mcpConnected?: boolean;
   onAgentConfigured: (agent: Row) => void;
   /** Background reload after a file change (card thumbnails, task status). */
@@ -4134,7 +4163,8 @@ function Editor({
   onWithdrawn,
   refreshRow,
   onAgentConfigured,
-  mcpConnected,
+  connection,
+  wakeStatus,
 }: EditorProps) {
   const readOnly = !!archiveNotice;
   const root = useRef<HTMLDivElement>(null);
@@ -4719,11 +4749,17 @@ function Editor({
             </form>
 
             {row && !readOnly && (
-              <div className="pt-3 border-t border-[var(--pc-border)] space-y-4">
-                <UseInChat name={title || val(row, "name")} connected={mcpConnected} compact />
-                <div onChange={(event) => event.stopPropagation()}>
-                  <AgentStartupSettings agent={row} onConfigured={onAgentConfigured} />
-                </div>
+              <div
+                className="pt-3 border-t border-[var(--pc-border)]"
+                onChange={(event) => event.stopPropagation()}
+              >
+                <AgentActivation
+                  agent={row}
+                  name={title || val(row, "name")}
+                  connection={connection}
+                  wakeStatus={wakeStatus}
+                  onConfigured={onAgentConfigured}
+                />
               </div>
             )}
           </div>

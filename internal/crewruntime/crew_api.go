@@ -2090,9 +2090,21 @@ func crewWriteHandler(e *core.RequestEvent, isAgent bool) error {
 					t.Set(field, val)
 				}
 			}
-			if op == "decide" && strField(d, "decision") == "changes_requested" && !t.GetBool("handoff_limited") {
-				t.Set("readiness", "ready")
-				t.Set("waiting_reason", "")
+			if op == "decide" {
+				dec := strField(d, "decision")
+				if dec == "changes_requested" && !t.GetBool("handoff_limited") {
+					t.Set("readiness", "ready")
+					t.Set("waiting_reason", "")
+				}
+				// Clear any leftover session claim from the prior turn on every
+				// review decision (approved, changes_requested, rejected) so the
+				// woken worker can claim the task immediately for revision or
+				// feedback-loop learning.
+				if dec == "approved" || dec == "changes_requested" || dec == "rejected" {
+					t.Set("claimed_by", "")
+					t.Set("claimed_at", "")
+					t.Set("claim_until", "")
+				}
 			}
 			t.Set("revision", t.GetInt("revision")+1)
 			if err := app.Save(t); err != nil {

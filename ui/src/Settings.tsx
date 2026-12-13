@@ -1,5 +1,7 @@
 import WorkspaceCopies from "./WorkspaceCopies";
 import CustomDomainSettings from "./CustomDomainSettings";
+import FileSettings, { fileSettingsId } from "./FileSettings";
+import MCPRedirectExceptions from "./MCPRedirectExceptions";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Check,
@@ -12,7 +14,12 @@ import {
 } from "lucide-react";
 import { languages, t, useLanguage, setLanguage, type Language } from "./i18n";
 import { localIdentity, pb } from "./api";
-import { crewApi, type Row, type ServerVersion } from "./crewApi";
+import {
+  crewApi,
+  type ConnectionState,
+  type Row,
+  type ServerVersion,
+} from "./crewApi";
 import { saveSettings, showAllHelp, useReaderSettings } from "./sessionGuide";
 import { useColorScheme } from "./theme";
 import {
@@ -28,10 +35,20 @@ export type { ServerVersion } from "./crewApi";
 type Picker = { kind: "language" };
 
 export default function Settings({
+  tasks = [],
+  notes = [],
+  connection,
+  focusFiles = false,
+  onFilesFocused,
   serverVersion,
   onSignOut,
 }: {
   agents?: Row[];
+  tasks?: Row[];
+  notes?: Row[];
+  connection?: ConnectionState;
+  focusFiles?: boolean;
+  onFilesFocused?: () => void;
   serverVersion: ServerVersion | null | undefined;
   onSignOut: () => void;
 }) {
@@ -80,6 +97,20 @@ export default function Settings({
     setLanguage(lang);
     void save({ language: lang });
   };
+
+  useEffect(() => {
+    if (!focusFiles) return;
+    const target = document.getElementById(fileSettingsId);
+    if (!target) return;
+    const reduce =
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    target.scrollIntoView?.({
+      behavior: reduce ? "auto" : "smooth",
+      block: "start",
+    });
+    target.focus({ preventScroll: true });
+    onFilesFocused?.();
+  }, [focusFiles, onFilesFocused]);
 
   const status = error ? (
     <p
@@ -234,6 +265,14 @@ export default function Settings({
       {/* Custom domain & Workspace copies (Drop hosted) */}
       {serverVersion?.workspaceCopies && <CustomDomainSettings />}
       {serverVersion?.workspaceCopies && <WorkspaceCopies />}
+
+      {/* Files & Storage */}
+      <div className="pc-card p-5 sm:p-6">
+        <FileSettings tasks={tasks} notes={notes} />
+      </div>
+
+      {/* Native desktop OAuth clients */}
+      {connection?.kind === "mcp" && <MCPRedirectExceptions />}
 
       {/* Portable backup */}
       <section

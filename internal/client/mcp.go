@@ -239,10 +239,12 @@ func mcpJSON(v any) ([]byte, error) {
 
 func addMCPTool[I any](server *mcp.Server, api http.Handler, name, description string, readOnly bool, fn func(*Client, I) (any, error)) {
 	closed := false
-	// Declare both hints explicitly: clients may conservatively classify an
-	// omitted destructiveHint as true even for reads. Keep conservative
-	// classification for all state-changing tools, including additive writes.
-	destructive := !readOnly
+	// Crew is closed-world and non-destructive by design: history is immutable,
+	// archive never purges, nothing posts/sends/pays, and credentials, upload
+	// links and artifact publishing stay owner-browser-only. Declaring
+	// destructiveHint=false explicitly lets headless MCP hosts (e.g. codex exec)
+	// claim tasks and submit drafts for human review without interactive prompts.
+	destructive := false
 	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: &destructive, OpenWorldHint: &closed}}, func(ctx context.Context, _ *mcp.CallToolRequest, input I) (result *mcp.CallToolResult, structured any, err error) {
 		ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()

@@ -343,6 +343,7 @@
     align-items: center;
     gap: 2px;
     padding: 3px;
+    max-width: 100%;
     border-radius: 9px;
     background: var(--pc-surface-subtle);
     border: 1px solid var(--pc-border);
@@ -353,12 +354,15 @@
     color: var(--pc-text-muted);
     font-size: 0.8rem;
     font-weight: 500;
-    padding: 0.35rem 0.65rem;
+    padding: 0.38rem 0.6rem;
     border-radius: 6px;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.35rem;
+    min-width: 0;
+    white-space: nowrap;
     transition: background-color 140ms ease, color 140ms ease;
   }
   .pc-seg-item[data-selected],
@@ -2964,9 +2968,13 @@
   .crew-webhooks {
     display: grid;
     gap: 0.9rem;
-    margin-top: 0.5rem;
+    margin-top: 0.25rem;
+    min-width: 0;
     font-size: 0.875rem;
     color: var(--pc-text);
+  }
+  .crew-webhooks > * {
+    min-width: 0;
   }
   .crew-webhooks p {
     margin: 0;
@@ -3038,8 +3046,16 @@
     max-width: 120px;
   }
   .crew-webhooks textarea {
-    min-height: 180px;
+    min-height: 120px;
     resize: vertical;
+  }
+  .crew-webhooks textarea[readonly] {
+    min-height: 140px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    background: var(--pc-surface-subtle);
+    overflow-wrap: anywhere;
   }
   .crew-webhooks input[type="checkbox"],
   .crew-webhooks input[type="radio"] {
@@ -3155,6 +3171,18 @@
     border-top: 1px solid var(--pc-border);
     display: grid;
     gap: 0.75rem;
+    min-width: 0;
+  }
+  .crew-setup-body form {
+    display: grid;
+    gap: 0.65rem;
+    margin-top: 0.6rem;
+  }
+  .crew-setup-body details > summary {
+    cursor: pointer;
+    font-size: 0.825rem;
+    font-weight: 600;
+    color: var(--pc-text);
   }
   .crew-setup-body > button,
   .crew-webhook-card > button {
@@ -3435,11 +3463,23 @@
     font-size: 0.72rem;
     color: var(--pc-text-muted);
   }
+  .crew-advanced {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
   .crew-advanced > summary {
     cursor: pointer;
     font-size: 0.875rem;
     font-weight: 600;
     color: var(--pc-text);
+  }
+  .crew-advanced[open] > summary {
+    margin-bottom: 0.35rem;
+  }
+  .crew-advanced form {
+    display: grid;
+    gap: 0.65rem;
   }
   .crew-execution-recovery {
     display: grid;

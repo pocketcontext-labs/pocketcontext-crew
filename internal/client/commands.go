@@ -214,6 +214,7 @@ parsed:
 		"write":          {{"file"}, nil},
 		"attach":         {{"task", "note", "reported-agent", "reason", "execution"}, nil},
 		"attachment":     {{"out", "variant"}, nil},
+		"watch":          {{"wake-token", "topic", "config", "agent", "runner", "cmd", "cwd", "mcp-server", "agy-project", "agy-conversation", "agy-mode", "agy-model", "agy-ls", "agy-csrf", "agy-mcp", "claude-mcp", "codex-thread", "tmux-target"}, {"dry-run", "no-initial-sync", "once", "agy-allow-all", "claude-allow-all", "codex-approve"}},
 		"login-code":     {{"ttl"}, nil},
 		"login":          {nil, {"password-stdin", "code-stdin"}},
 		"logout":         {nil, nil},
@@ -270,6 +271,13 @@ parsed:
 		remote = os.Getenv("POCKETCONTEXT_URL")
 	}
 	if fromFlag || remote != "" {
+		if command == "watch" {
+			base, err := normalizeWatchURL(remote)
+			if err != nil {
+				return err
+			}
+			return runWatchRemote(base, a)
+		}
 		if command == "open" && a.bools["public"] {
 			return fail(2, "open --public runs on the hosting computer; use --db, not --url")
 		}
@@ -424,6 +432,8 @@ parsed:
 		return loginCode(p, a, pretty)
 	case "skill":
 		return installSkills(p.DB, p.URL(), a.flags["agent"], a.flags["dir"], pretty)
+	case "watch":
+		return runWatchLocal(p, a)
 	}
 	c, err := New(p)
 	if err != nil {
@@ -461,6 +471,8 @@ func runRemote(base, command string, a *args, pretty bool) error {
 		}
 		Print(map[string]any{"url": base, "loggedOut": true}, pretty)
 		return nil
+	case "watch":
+		return runWatchRemote(base, a)
 	case "status":
 		out, err := remoteStatus(base)
 		if err != nil {

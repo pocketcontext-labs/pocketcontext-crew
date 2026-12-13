@@ -31,9 +31,11 @@ async function readStartup(id: string): Promise<Startup> {
 export default function AgentStartupSettings({
   agent,
   onConfigured,
+  showWhenUnconfigured = false,
 }: {
   agent: Row;
   onConfigured: (updated: Row) => void;
+  showWhenUnconfigured?: boolean;
 }) {
   const [state, setState] = useState<Startup>();
   const [reference, setReference] = useState("");
@@ -68,9 +70,8 @@ export default function AgentStartupSettings({
   const available = state?.config?.enabled === true && !state.paused && !!host;
   const configured = !!mapped && state?.mapping?.enabled === true;
 
-  // Keep the agent dialog calm for non-technical users when no webhook
-  // integration is configured at all.
-  if (state && !available && !mapped && !state.config?.agent) {
+  // Keep standalone dialogs calm when no webhook integration is configured at all.
+  if (!showWhenUnconfigured && state && !available && !mapped && !state.config?.agent) {
     return null;
   }
 
@@ -120,6 +121,16 @@ export default function AgentStartupSettings({
         <>
           {available && <p>{t("Integration: {host}", { host })}</p>}
           {mapped && <p>{t("Recipient: {reference}", { reference: mapped })}</p>}
+          {available && showWhenUnconfigured && (
+            <p>
+              <a
+                className="crew-button-link"
+                href={connectSectionHash("integration")}
+              >
+                {t("Manage Grok setup in Connect →")}
+              </a>
+            </p>
+          )}
           {!available && (
             <div>
               <p>

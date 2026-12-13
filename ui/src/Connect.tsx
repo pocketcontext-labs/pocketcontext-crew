@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Check,
+  Cloud,
   Copy,
+  Laptop,
+  MessageSquare,
   Plug,
-  Plus,
   RefreshCw,
   Terminal,
-  Trash2,
 } from "lucide-react";
 import {
   crewApi,
@@ -15,17 +16,24 @@ import {
   type ConnectionState,
   type Row,
 } from "./crewApi";
-import FileSettings, { fileSettingsId } from "./FileSettings";
 import Help from "./Help";
 import { t } from "./i18n";
 import { viewHashes, type ConnectSection } from "./itemLink";
+import LocalWatcher from "./LocalWatcher";
 import { RelativeTime } from "./relativeTime";
+import SharedWakeRules from "./SharedWakeRules";
 import UseInChat from "./UseInChat";
 import WebhookStatus from "./WebhookStatus";
-import { Button, Switch } from "./components/ui/primitives";
+import {
+  Button,
+  SegmentedControl,
+  SegmentedControlItem,
+} from "./components/ui/primitives";
 import { toast } from "./components/ui/toast";
 
 export const skillCommand = "./pocketcontext-crew skill";
+
+type RunChannel = "chat" | "local" | "grok";
 
 function CopyBox({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -206,202 +214,13 @@ function ConnectedApps({
   );
 }
 
-const CURSOR_CALLBACK_URI = "cursor://anysphere.cursor-mcp/oauth/callback";
-
-function MCPRedirectExceptions() {
-  const [settingsId, setSettingsId] = useState("");
-  const [revision, setRevision] = useState(0);
-  const [uris, setUris] = useState<string[] | null>(null);
-  const [customInput, setCustomInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [savedNotice, setSavedNotice] = useState("");
-
-  const load = () =>
-    crewApi
-      .read("settings")
-      .then((items) => {
-        const row = items[0];
-        if (!row) return;
-        setSettingsId(String(row.id || ""));
-        setRevision(Number(row.revision || 0));
-        const raw = row.mcp_redirect_exceptions;
-        const list = Array.isArray(raw)
-          ? raw.filter((v): v is string => typeof v === "string")
-          : [];
-        setUris(list);
-        setError("");
-      })
-      .catch(() => {
-        setUris([]);
-      });
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  const save = async (next: string[]) => {
-    if (!settingsId) return;
-    setBusy(true);
-    setError("");
-    setSavedNotice("");
-    try {
-      const updated = await crewApi.write(
-        "mcp.redirect_exceptions.update",
-        { mcp_redirect_exceptions: next },
-        { id: settingsId, revision },
-      );
-      setRevision(Number(updated.revision || revision + 1));
-      const raw = updated.mcp_redirect_exceptions;
-      setUris(
-        Array.isArray(raw)
-          ? raw.filter((v): v is string => typeof v === "string")
-          : next,
-      );
-      setSavedNotice(t("Saved. Changes apply to new connections right away."));
-    } catch (err) {
-      setError(
-        err instanceof Error && err.message
-          ? err.message
-          : t("Could not update MCP client settings."),
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (uris === null) return null;
-  const cursorEnabled = uris.includes(CURSOR_CALLBACK_URI);
-  const customUris = uris.filter((u) => u !== CURSOR_CALLBACK_URI);
-
-  const toggleCursor = (checked: boolean) => {
-    const next = checked
-      ? [...uris.filter((u) => u !== CURSOR_CALLBACK_URI), CURSOR_CALLBACK_URI]
-      : uris.filter((u) => u !== CURSOR_CALLBACK_URI);
-    void save(next);
-  };
-
-  const addCustom = () => {
-    const trimmed = customInput.trim();
-    if (!trimmed) return;
-    if (uris.includes(trimmed)) {
-      setCustomInput("");
-      return;
-    }
-    void save([...uris, trimmed]).then(() => setCustomInput(""));
-  };
-
-  const removeUri = (target: string) => {
-    void save(uris.filter((u) => u !== target));
-  };
-
-  return (
-    <section
-      className="pc-card p-4 sm:p-6 space-y-4"
-      aria-label={t("Native desktop clients")}
-    >
-      <div>
-        <h3 className="text-sm font-semibold m-0">
-          {t("Native desktop clients")}
-        </h3>
-        <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0">
-          {t(
-            "Some desktop apps use a private callback URI instead of localhost or HTTPS. Turn on only the clients you use.",
-          )}
-        </p>
-      </div>
-
-      <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--pc-border)] bg-[var(--pc-surface-subtle)]/50 px-3.5 py-2.5">
-        <div className="min-w-0">
-          <div className="text-sm font-medium">{t("Allow Cursor desktop")}</div>
-          <div className="text-xs text-[var(--pc-text-muted)] font-mono break-words [overflow-wrap:anywhere] mt-0.5">
-            {CURSOR_CALLBACK_URI}
-          </div>
-        </div>
-        <Switch
-          checked={cursorEnabled}
-          disabled={busy}
-          aria-label={t("Allow Cursor desktop")}
-          onCheckedChange={toggleCursor}
-        />
-      </div>
-
-      <details className="space-y-3">
-        <summary className="text-sm font-medium cursor-pointer text-[var(--pc-text)] select-none">
-          {t("Custom callback URIs")}
-        </summary>
-        <div className="pt-2 space-y-3">
-          <div className="flex items-stretch gap-2">
-            <input
-              type="text"
-              value={customInput}
-              disabled={busy}
-              placeholder="client://host/oauth/callback"
-              aria-label={t("Custom callback URI")}
-              onChange={(e) => setCustomInput(e.target.value)}
-              className="pc-input flex-1 min-w-0 font-mono text-xs"
-            />
-            <Button
-              variant="secondary"
-              size="sm"
-              className="shrink-0 !h-auto"
-              disabled={busy || !customInput.trim()}
-              onClick={addCustom}
-            >
-              <Plus size={14} />
-              {t("Add")}
-            </Button>
-          </div>
-          {customUris.length > 0 && (
-            <ul className="space-y-2 m-0 p-0 list-none">
-              {customUris.map((uri) => (
-                <li
-                  key={uri}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[var(--pc-border)] px-3 py-2 text-xs"
-                >
-                  <code className="font-mono break-all">{uri}</code>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    disabled={busy}
-                    aria-label={t("Remove")}
-                    onClick={() => removeUri(uri)}
-                  >
-                    <Trash2 size={14} />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </details>
-
-      {error && (
-        <p
-          role="alert"
-          className="text-sm rounded-lg px-3 py-2 bg-[var(--pc-danger-soft)] text-[var(--pc-danger)]"
-        >
-          {error}
-        </p>
-      )}
-      {savedNotice && (
-        <p role="status" className="text-xs text-[var(--pc-accent)] m-0">
-          {savedNotice}
-        </p>
-      )}
-    </section>
-  );
-}
-
 function RemoteSteps({
   url,
   copyEndpoint,
-  exampleAgent,
   onConnectedCount,
 }: {
   url: string;
   copyEndpoint: ReactNode;
-  exampleAgent: string;
   onConnectedCount: (count: number) => void;
 }) {
   return (
@@ -420,7 +239,7 @@ function RemoteSteps({
             </div>
             <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] mt-0.5 mb-0">
               {t(
-                "Add this MCP address once in Claude, ChatGPT, Gemini or another AI app, then approve the connection when asked.",
+                "Add this MCP address once in Claude, ChatGPT, Codex, Antigravity, or Grok, then approve the connection when asked.",
               )}
             </p>
           </div>
@@ -435,18 +254,6 @@ function RemoteSteps({
       </section>
 
       <ConnectedApps onCount={onConnectedCount} />
-
-      <section className="pc-card p-4 sm:p-6 space-y-4">
-        <UseInChat name={exampleAgent} />
-        <p className="text-xs text-[var(--pc-text-muted)] m-0">
-          <a
-            href={viewHashes.agents}
-            className="font-medium text-[var(--pc-accent)] hover:underline"
-          >
-            {t("Open Agents to view or edit their identities")}
-          </a>
-        </p>
-      </section>
     </div>
   );
 }
@@ -514,7 +321,6 @@ export default function Connect({
   agents,
   onAgentsChanged,
   tasks,
-  notes = [],
   connection,
   copyEndpoint,
   section = null,
@@ -531,31 +337,48 @@ export default function Connect({
 }) {
   const local = connection.kind === "local";
   const [, setConnectedCount] = useState<number | null>(null);
-  const [advancedOpen, setAdvancedOpen] = useState(
-    section === "integration" || section === "files",
+  const [channel, setChannel] = useState<RunChannel>(
+    section === "integration" ? "grok" : "local",
+  );
+  const [userPickedChannel, setUserPickedChannel] = useState(
+    section === "integration",
   );
   const firstActive = agents.find((a) => !a.archived);
   const exampleAgent = val(firstActive, "name") || "Learn";
 
   useEffect(() => {
-    if (section === "integration" || section === "files") {
-      setAdvancedOpen(true);
+    if (section === "integration") {
+      setChannel("grok");
+      setUserPickedChannel(true);
     }
   }, [section]);
 
+  // If the workspace already has an active/configured Grok integration (or its
+  // load failed), default Step 2 to the Grok tab so existing state is visible.
   useEffect(() => {
-    if (section !== "files") return;
-    const target = document.getElementById(fileSettingsId);
-    if (!target) return;
-    const reduce =
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    target.scrollIntoView?.({
-      behavior: reduce ? "auto" : "smooth",
-      block: "start",
-    });
-    target.focus({ preventScroll: true });
-    onSectionShown?.();
-  }, [section, onSectionShown]);
+    if (userPickedChannel) return;
+    let alive = true;
+    void crewApi
+      .read("webhook_configs")
+      .then((cs) => {
+        if (!alive) return;
+        const globalCfg = cs.find((x) => x.scope === "global");
+        if (
+          globalCfg?.enabled ||
+          globalCfg?.url_configured ||
+          globalCfg?.secret_configured ||
+          val(globalCfg, "agent")
+        ) {
+          setChannel("grok");
+        }
+      })
+      .catch(() => {
+        if (alive) setChannel("grok");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [userPickedChannel]);
 
   return (
     <div className="space-y-6">
@@ -564,56 +387,97 @@ export default function Connect({
         <RemoteSteps
           url={connection.url}
           copyEndpoint={copyEndpoint}
-          exampleAgent={exampleAgent}
           onConnectedCount={setConnectedCount}
         />
       )}
       {local && <LocalSteps exampleAgent={exampleAgent} />}
 
-      <details
-        open={advancedOpen}
-        onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
-        className="space-y-4"
-      >
-        <summary className="text-sm font-semibold cursor-pointer select-none text-[var(--pc-text)] px-1">
-          {t("Advanced & automation (Webhooks, desktop clients, files)")}
-        </summary>
-
-        <div className="space-y-6 pt-2">
-          <section className="pc-card p-4 sm:p-6 space-y-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold m-0">
-                {t("Optional: wake agents automatically")}
-              </h2>
-              <Help topic="wake-ups" />
+      <section className="flex flex-col gap-4" aria-labelledby="crew-step2-run">
+        <div className="pc-card p-4 sm:p-6 flex flex-col gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 flex-wrap">
+                <h2 id="crew-step2-run" className="text-base font-semibold m-0">
+                  {t("Step 2: Run & wake agents")}
+                </h2>
+                <Help topic="wake-ups" />
+              </div>
+              <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] mt-0.5 mb-0">
+                {t(
+                  "Mix freely: run some agents in chat, some on your computer, and some in Grok.",
+                )}
+              </p>
             </div>
-            <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] m-0">
-              {local
-                ? t(
-                    "Wake-ups are meant for cloud bots. Without a domain, a woken cloud bot can't answer.",
-                  )
-                : t(
-                    "Without this, agents act when you talk to them in chat. With it, Crew wakes your Grok bots automatically when a Ready task arrives.",
-                  )}
-            </p>
-            <WebhookStatus
-              agents={agents}
-              onAgentsChanged={onAgentsChanged}
-              tasks={tasks}
-              collapsible
-              focusSetup={section === "integration"}
-              onSetupFocused={onSectionShown}
-              mcpUrl={connection.kind === "mcp" ? connection.url : null}
-            />
-          </section>
-
-          {connection.kind === "mcp" && <MCPRedirectExceptions />}
-
-          <div className="pc-card p-4 sm:p-6">
-            <FileSettings tasks={tasks} notes={notes} />
+            <SegmentedControl
+              value={channel}
+              onValueChange={(v) => {
+                if (v === "chat" || v === "local" || v === "grok") {
+                  setUserPickedChannel(true);
+                  setChannel(v);
+                }
+              }}
+              className="pc-seg !grid grid-cols-3 w-full sm:!inline-flex sm:w-auto shrink-0"
+            >
+              <SegmentedControlItem value="chat" className="pc-seg-item">
+                <MessageSquare size={13} className="shrink-0" />
+                <span>{t("In chat")}</span>
+              </SegmentedControlItem>
+              <SegmentedControlItem value="local" className="pc-seg-item">
+                <Laptop size={13} className="shrink-0" />
+                <span>{t("Local")}</span>
+              </SegmentedControlItem>
+              <SegmentedControlItem value="grok" className="pc-seg-item">
+                <Cloud size={13} className="shrink-0" />
+                <span>{t("Grok")}</span>
+              </SegmentedControlItem>
+            </SegmentedControl>
           </div>
+
+          {channel === "chat" && (
+            <div className="pt-2 border-t border-[var(--pc-border)] space-y-3">
+              <UseInChat name={exampleAgent} />
+              <p className="text-xs text-[var(--pc-text-muted)] m-0">
+                <a
+                  href={viewHashes.agents}
+                  className="font-medium text-[var(--pc-accent)] hover:underline"
+                >
+                  {t("Open Agents to view or edit their identities")}
+                </a>
+              </p>
+            </div>
+          )}
+
+          {channel === "local" && (
+            <div className="pt-2 border-t border-[var(--pc-border)]">
+              <LocalWatcher connection={connection} agents={agents} embedded />
+            </div>
+          )}
+
+          {channel === "grok" && (
+            <div className="pt-2 border-t border-[var(--pc-border)] space-y-3">
+              {local && (
+                <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] m-0">
+                  {t(
+                    "Grok Bots run in the cloud and need a public Crew domain to connect back.",
+                  )}
+                </p>
+              )}
+              <WebhookStatus
+                agents={agents}
+                onAgentsChanged={onAgentsChanged}
+                tasks={tasks}
+                collapsible={false}
+                hideWakeRules
+                focusSetup={section === "integration"}
+                onSetupFocused={onSectionShown}
+                mcpUrl={connection.kind === "mcp" ? connection.url : null}
+              />
+            </div>
+          )}
         </div>
-      </details>
+
+        <SharedWakeRules agents={agents} />
+      </section>
     </div>
   );
 }

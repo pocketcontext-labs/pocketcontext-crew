@@ -394,7 +394,7 @@ it("manages connected apps inside Crew and confirms before disconnecting", async
   history.replaceState(null, "", "/#/connect");
   render(<CrewWorkspace />);
   const button = await screen.findByRole("button", { name: "Disconnect" });
-  expect(screen.getByText("Grok")).toBeInTheDocument();
+  expect(within(button.closest("section") ?? document.body).getByText("Grok")).toBeInTheDocument();
   fireEvent.click(button);
   expect(revoke).not.toHaveBeenCalled();
   confirm.mockReturnValue(true);
@@ -1227,7 +1227,9 @@ it("shows redacted webhook health without exposing credential fields, URL paths 
   await screen.findByRole("heading", { name: "Launch post" });
   await openPage("Connect an agent");
   fireEvent.click(
-    await screen.findByRole("button", { name: /Enter webhook credentials/ }),
+    await screen.findByRole("button", {
+      name: /Choose your dispatcher & webhook credentials/,
+    }),
   );
   await screen.findByText(/Credential: configured/);
   const section = screen.getByRole("region", { name: "Grok Bot integration" });
@@ -1259,16 +1261,18 @@ async function renderConnect() {
   });
 }
 
-it("keeps wake-up setup behind one button for a first-time owner", async () => {
+it("keeps Grok wake-up setup tucked behind the Grok Bots tab for a first-time owner", async () => {
   fixtures.webhook_configs = [
     { id: "webhook00000001", revision: 1, scope: "global", enabled: false },
   ];
   await renderConnect();
-  fireEvent.click(await screen.findByRole("button", wakeButton));
+  expect(
+    screen.queryByRole("region", { name: "Grok Bot integration" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("radio", { name: "Grok" }));
   expect(
     await screen.findByRole("region", { name: "Grok Bot integration" }),
   ).toBeInTheDocument();
-  expect(screen.queryByRole("button", wakeButton)).toBeNull();
 });
 
 it.each([
@@ -3496,6 +3500,7 @@ describe("agent identities, history and claims", () => {
     fireEvent.click((await screen.findByRole("heading", { name: "synthetic-repo" })).closest("button")!);
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.change(dialog.getByLabelText("Name"), { target: { value: "Renamed" } });
+    fireEvent.click(dialog.getByRole("radio", { name: "Grok" }));
     const startup = await dialog.findByRole("switch", { name: "Automatic startup" });
     await waitFor(() => expect(startup).toBeEnabled());
     fireEvent.click(startup);
@@ -3628,20 +3633,19 @@ describe("agent identities, history and claims", () => {
     });
   });
 });
-it("explains using agents in chat in the Guide", async () => {
+it("explains all three ways to run agents in the Guide", async () => {
   history.replaceState(null, "", "/#/guide");
   render(<CrewWorkspace />);
   const section = within(
     (
       await screen.findByRole("heading", {
-        name: "Using your agents in chat",
+        name: "Three ways to run your agents",
       })
     ).closest("section")!,
   );
-  expect(section.getByText(/Connect your AI app once/)).toBeInTheDocument();
-  expect(section.getByText(/In a new chat:/)).toBeInTheDocument();
-  expect(section.getByText(/In a permanent chat, Project or Bot:/)).toBeInTheDocument();
-  expect(section.getByText(/Every change keeps history/)).toBeInTheDocument();
+  expect(section.getByText(/Manual in chat/)).toBeInTheDocument();
+  expect(section.getByText(/Local Watcher/)).toBeInTheDocument();
+  expect(section.getByText(/Grok Bots/)).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Claim" })).toBeInTheDocument();
 });
 describe("release labels and Won't do on the board", () => {

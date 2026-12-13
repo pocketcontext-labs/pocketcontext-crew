@@ -308,6 +308,7 @@ export default function WebhookStatus({
   onAgentsChanged,
   tasks = [],
   collapsible = false,
+  hideWakeRules = false,
   focusSetup = false,
   onSetupFocused,
   mcpUrl = `${window.location.origin}/mcp`,
@@ -317,6 +318,8 @@ export default function WebhookStatus({
   /** Current and archived tasks, used only to tell live warnings from old ones. */
   tasks?: Row[];
   collapsible?: boolean;
+  /** Hide the embedded Wake rules form when Connect renders the shared Wake Rules section. */
+  hideWakeRules?: boolean;
   focusSetup?: boolean;
   onSetupFocused?: () => void;
   /** null when this install has no MCP endpoint to authorize bots against. */
@@ -714,7 +717,7 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
     if (ok) {
       setUrl("");
       setSecret("");
-      releaseStep(3);
+      releaseStep(1);
     }
   }
   const routeEvidence = executions.filter(
@@ -727,18 +730,13 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
   const otherEvidence = routeEvidence.some((ex) => ex.agent !== config?.agent);
   const routingPrompt = `Verify Crew routing with two clearly labeled synthetic tasks, one assigned to the selected dispatcher and one to a mapped specialist. First read crew_read collection capabilities and the current integration. Stop unless delivery is enabled. This prompt explicitly authorizes creating these two synthetic Ready tasks. Reuse existing test tasks if present. Each task should comment pong once and complete through execution.begin and the current fenced completion protocol. Verify the configured dispatch path, including the parent wake when parent_bridge is selected and the actual native handoff to the recipient. Do not infer success from HTTP acceptance or a reported send. Do not change credentials, mappings, dispatcher, ordinary tasks or perform backlog catch-up. Report event, execution and task evidence separately. This prompt authorizes only these synthetic routing tests; no external actions.`;
   const stepDone = [
-    !!currentAgent,
+    !!currentAgent && !!config?.url_configured && !!config?.secret_configured,
     synced && mapped === activeAgents.length && mapped > 0,
-    !!config?.url_configured && !!config?.secret_configured,
-    canEnable,
-    !!config?.enabled,
-    selfEvidence && otherEvidence,
+    !!config?.enabled && canEnable,
   ];
-  // Steps 1-5 are required, and step 5 is delivery itself; step 6 is optional.
-  const firstIncomplete = stepDone.slice(0, 5).findIndex((done) => !done);
+  const firstIncomplete = stepDone.findIndex((done) => !done);
   const setupComplete = !!config && firstIncomplete === -1;
-  const autoStep =
-    firstIncomplete >= 0 ? firstIncomplete + 1 : stepDone[5] ? 0 : 6;
+  const autoStep = firstIncomplete >= 0 ? firstIncomplete + 1 : 0;
   const showSteps = !setupComplete || reviewing || openedSteps.size > 0;
   function withStep(steps: ReadonlySet<number>, step: number, present: boolean) {
     const next = new Set(steps);
@@ -959,14 +957,16 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
           )}
           {showSteps && (
           <div className="crew-setup-list">
-            <div className="crew-callout">
-              <h3>{t("First setup: connect each Grok bot to Crew")}</h3>
-              <p>{t("Connect your Crew MCP address in Grok, then set each bot’s permanent role once (for example: “You are Build in PocketContext Crew. At the start of each conversation, read your identity and tasks from Crew.”).")}</p>
-              <a className="crew-button-link" href="#/agents">{t("Open Agents")}</a>
-              <p>{t("Do this once per bot, including the dispatcher. Then return here to configure routing and authorize the bots. Each new task wake loads the latest saved instructions.")}</p>
-            </div>
-            <Step {...stepProps(1)} title={t("Choose your dispatcher")}>
-              <p>{t("Use an existing agent. It keeps its main job and also routes Crew notifications.")}</p>
+            <Step
+              {...stepProps(1)}
+              title={t("Choose your dispatcher & webhook credentials")}
+              help="webhook-credentials"
+            >
+              <p>
+                {t(
+                  "Pick one existing Grok bot to route notifications, then paste its webhook URL and secret from Grok.",
+                )}
+              </p>
               <HelpField label={t("Crew dispatcher")} topic="dispatcher">
                 <select
                   value={val(config, "agent")}
@@ -986,39 +986,85 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
                   "Changing the dispatcher pauses delivery and clears the previous webhook binding.",
                 )}
               </p>
-              <label className="crew-field">
-                <span>{t("Dispatch path")}</span>
-                <select
-                  value={parentBridge ? "parent_bridge" : "native"}
-                  disabled={blocked}
-                  onChange={(e) =>
-                    void mutate(
-                      "webhook.integration.update",
-                      { dispatch_mode: e.target.value },
-                      config,
-                      t(
-                        "Dispatch path changed. Apply the current instructions and test again. Credentials were preserved.",
-                      ),
-                    )
-                  }
-                >
-                  <option value="parent_bridge">
-                    {t("Via the bot's parent conversation")}
-                  </option>
-                  <option value="native">
-                    {t("Directly inside the webhook routine")}
-                  </option>
-                </select>
-              </label>
-              <p className="crew-footnote">
-                {parentBridge
-                  ? t(
-                      "The routine wakes its parent conversation, which can work or message a teammate.",
-                    )
-                  : t(
-                      "Use direct dispatch only when native bot messaging is available inside the routine. For Grok routines with WakeParent, choose the parent conversation.",
-                    )}
+              <p>
+                {t("Endpoint: {endpoint}", {
+                  endpoint: config.url_configured
+                    ? val(config, "receiver_host") || t("configured")
+                    : t("not configured"),
+                })}{" "}
+                ·{" "}
+                {t("Credential: {credential}", {
+                  credential: config.secret_configured
+                    ? t("configured")
+                    : t("not configured"),
+                })}
               </p>
+              <details
+                open={
+                  !config.url_configured ||
+                  !config.secret_configured ||
+                  !!url ||
+                  !!secret
+                }
+              >
+                <summary>
+                  {config.url_configured && config.secret_configured
+                    ? t("Replace saved credentials")
+                    : t("Add credentials")}
+                </summary>
+                <form
+                  onSubmit={saveCredentials}
+                  autoComplete="off"
+                  data-private="true"
+                >
+                  <label className="crew-field">
+                    <span>
+                      {config.url_configured
+                        ? t("Replacement webhook URL")
+                        : t("Webhook URL")}
+                    </span>
+                    <input
+                      type="url"
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="https://…"
+                      disabled={blocked}
+                    />
+                  </label>
+                  <label className="crew-field">
+                    <span>
+                      {config.secret_configured
+                        ? t("Replacement secret")
+                        : t("Webhook secret")}
+                    </span>
+                    <input
+                      type="password"
+                      value={secret}
+                      onChange={(e) => setSecret(e.target.value)}
+                      autoComplete="new-password"
+                      spellCheck={false}
+                      disabled={blocked}
+                    />
+                  </label>
+                  <p className="crew-footnote">
+                    {t(
+                      "Saved values are never filled back in. Leave a field empty to keep it. Replacing the URL requires a new secret. Saving sends nothing.",
+                    )}
+                  </p>
+                  <button
+                    className="crew-primary"
+                    disabled={
+                      blocked ||
+                      (!url.trim() && !secret) ||
+                      (!!url.trim() && !secret)
+                    }
+                  >
+                    {t("Save credentials")}
+                  </button>
+                </form>
+              </details>
             </Step>
             <Step {...stepProps(2)} title={t("Prepare Grok")}>
               <p>{t("Two prompts, in this order. Both are required.")}</p>
@@ -1133,105 +1179,11 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
                 </p>
               )}
             </Step>
-            <Step
-              {...stepProps(3)}
-              title={t("Enter webhook credentials")}
-              help="webhook-credentials"
-            >
+            <Step {...stepProps(3)} title={t("Test & enable delivery")}>
               <p>
                 {t(
-                  "Copy the URL and key from the selected bot's Grok routine directly into Crew. Never paste them into chat.",
+                  "Send a safe test to verify Grok responds, then turn on automatic notifications. Existing tasks are not replayed.",
                 )}
-              </p>
-              <p>
-                {t("Endpoint: {endpoint}", {
-                  endpoint: config.url_configured
-                    ? val(config, "receiver_host") || t("configured")
-                    : t("not configured"),
-                })}{" "}
-                ·{" "}
-                {t("Credential: {credential}", {
-                  credential: config.secret_configured
-                    ? t("configured")
-                    : t("not configured"),
-                })}
-              </p>
-              <details
-                open={
-                  !config.url_configured ||
-                  !config.secret_configured ||
-                  !!url ||
-                  !!secret
-                }
-              >
-                <summary>
-                  {config.url_configured && config.secret_configured
-                    ? t("Replace saved credentials")
-                    : t("Add credentials")}
-                </summary>
-                <form
-                  onSubmit={saveCredentials}
-                  autoComplete="off"
-                  data-private="true"
-                >
-                  <label className="crew-field">
-                    <span>
-                      {config.url_configured
-                        ? t("Replacement webhook URL")
-                        : t("Webhook URL")}
-                    </span>
-                    <input
-                      type="url"
-                      value={url}
-                      onChange={(e) => setUrl(e.target.value)}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="https://…"
-                      disabled={blocked}
-                    />
-                  </label>
-                  <label className="crew-field">
-                    <span>
-                      {config.secret_configured
-                        ? t("Replacement secret")
-                        : t("Webhook secret")}
-                    </span>
-                    <input
-                      type="password"
-                      value={secret}
-                      onChange={(e) => setSecret(e.target.value)}
-                      autoComplete="new-password"
-                      spellCheck={false}
-                      disabled={blocked}
-                    />
-                  </label>
-                  <p className="crew-footnote">
-                    {t(
-                      "Saved values are never filled back in. Leave a field empty to keep it. Replacing the URL requires a new secret. Saving sends nothing.",
-                    )}
-                  </p>
-                  <button
-                    className="crew-primary"
-                    disabled={
-                      blocked ||
-                      (!url.trim() && !secret) ||
-                      (!!url.trim() && !secret)
-                    }
-                  >
-                    {t("Save credentials")}
-                  </button>
-                </form>
-              </details>
-            </Step>
-            <Step {...stepProps(4)} title={t("Verify the connection")}>
-              <p>
-                {parentBridge
-                  ? t(
-                      "Test the complete route: routine, parent conversation, and selected recipient. This explicitly sends a diagnostic message to a teammate when selected, but performs no task work.",
-                    )
-                  : t(
-                      "Send a connection test to the routine. It acknowledges the test without task work or forwarding.",
-                    )}
               </p>
               {parentBridge && (
                 <label className="crew-field">
@@ -1253,79 +1205,52 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
                   </select>
                 </label>
               )}
-              <button
-                disabled={
-                  blocked ||
-                  !canTest ||
-                  (parentBridge && !selectedTestRecipient)
-                }
-                onClick={() =>
-                  void mutate(
-                    "webhook.test",
-                    parentBridge
-                      ? { recipient_agent_id: selectedTestRecipient?.id }
-                      : {},
-                    config,
-                    t(
-                      "Test queued. Acknowledgment progress updates here automatically. Do not send another test while the outcome is uncertain.",
-                    ),
-                  )
-                }
-              >
-                {t("Send test")}
-              </button>
+              <div className="crew-prompt-actions">
+                <button
+                  disabled={
+                    blocked ||
+                    !canTest ||
+                    (parentBridge && !selectedTestRecipient)
+                  }
+                  onClick={() =>
+                    void mutate(
+                      "webhook.test",
+                      parentBridge
+                        ? { recipient_agent_id: selectedTestRecipient?.id }
+                        : {},
+                      config,
+                      t(
+                        "Test queued. Acknowledgment progress updates here automatically. Do not send another test while the outcome is uncertain.",
+                      ),
+                    )
+                  }
+                >
+                  {t("Send test")}
+                </button>
+                <button
+                  className="crew-primary"
+                  disabled={blocked || (!config.enabled && !canEnable)}
+                  onClick={() => {
+                    const enabling = !config.enabled;
+                    void mutate(
+                      enabling ? "webhook.enable" : "webhook.disable",
+                      {},
+                      config,
+                      enabling
+                        ? t("Delivery enabled. Existing tasks were not replayed.")
+                        : t("Delivery disabled."),
+                    ).then((ok) => {
+                      if (ok && enabling) resetSteps();
+                    });
+                  }}
+                >
+                  {config.enabled ? t("Disable delivery") : t("Enable delivery")}
+                </button>
+              </div>
               {!canTest && <Blockers items={testBlockers} />}
-              <ul aria-label={t("Connection test progress")}>
-                <li>
-                  {t("Webhook:")}{" "}
-                  {testDelivery
-                    ? deliveryState(val(testDelivery, "state"))
-                    : t("no current delivery recorded")}
-                </li>
-                <li>
-                  {t("Routine:")}{" "}
-                  {setup?.test_acknowledged
-                    ? t("test acknowledged")
-                    : t("awaiting acknowledgment")}
-                </li>
-                <li>
-                  {t("Routine capabilities:")}{" "}
-                  {setup?.runtime_reported ? t("reported") : t("awaiting report")}
-                </li>
-                {parentBridge && (
-                  <>
-                    <li>
-                      {t("Parent wake capability:")}{" "}
-                      {setup?.parent_wake_reported
-                        ? t("reported")
-                        : t("awaiting report")}
-                    </li>
-                    <li>
-                      {t("Parent conversation:")}{" "}
-                      {setup?.parent_received
-                        ? t("receipt recorded")
-                        : t("awaiting receipt")}
-                    </li>
-                    {setup?.bridge_test_recipient_agent_id &&
-                      setup.bridge_test_recipient_agent_id !== config.agent && (
-                        <li>
-                          {t("Native send:")}{" "}
-                          {setup.bridge_send_reported
-                            ? t("reported")
-                            : t("not reported")}
-                        </li>
-                      )}
-                    <li>
-                      {t("Recipient:")}{" "}
-                      {setup?.bridge_test_recipient_agent_id === config.agent
-                        ? t("not needed for this dispatcher-only test")
-                        : setup?.recipient_acknowledged
-                          ? t("acknowledgment recorded")
-                          : t("awaiting acknowledgment")}
-                    </li>
-                  </>
-                )}
-              </ul>
+              {!config.enabled && !canEnable && (
+                <Blockers items={enableBlockers} />
+              )}
               {parentBridge && setup?.bridge_test_overdue && (
                 <p className="crew-assignment-warning">
                   {t(
@@ -1333,92 +1258,120 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
                   )}
                 </p>
               )}
-              {parentBridge && setup?.bridge_test_recipient_agent_id && (
-                <p>
-                  {t("Latest test recipient:")}{" "}
-                  {val(
-                    agents.find(
-                      (a) => a.id === setup.bridge_test_recipient_agent_id,
-                    ),
-                    "name",
-                  ) || t("Unavailable agent")}
-                </p>
-              )}
-              <p className="crew-footnote">
-                {t(
-                  "Receiver acceptance, parent receipt and recipient acknowledgment are separate stages. Reports are supplied by bots using the shared connection; they do not independently identify a bot or guarantee reliable delivery. Check Grok before retrying an uncertain outcome.",
-                )}
-              </p>
-            </Step>
-            <Step {...stepProps(5)} title={t("Enable future notifications")}>
-              <p>
-                {t(
-                  "Enable delivery after checking the routine's setup. Existing tasks are not replayed.",
-                )}
-              </p>
-              <button
-                className="crew-primary"
-                disabled={blocked || (!config.enabled && !canEnable)}
-                onClick={() => {
-                  const enabling = !config.enabled;
-                  void mutate(
-                    enabling ? "webhook.enable" : "webhook.disable",
-                    {},
-                    config,
-                    enabling
-                      ? t("Delivery enabled. Existing tasks were not replayed.")
-                      : t("Delivery disabled."),
-                  ).then((ok) => {
-                    if (ok && enabling) resetSteps();
-                  });
-                }}
-              >
-                {config.enabled ? t("Disable delivery") : t("Enable delivery")}
-              </button>
-              {!config.enabled && !canEnable && (
-                <Blockers items={enableBlockers} />
-              )}
-            </Step>
-            <Step {...stepProps(6)} title={t("Verify task routing (optional)")}>
-              <p>
-                {t(
-                  "Use an explicit synthetic test to check work for the dispatcher itself and a handoff to another bot. This is separate from the harmless connection test.",
-                )}
-              </p>
-              <ul>
-                <li>
-                  {t("Dispatcher task:")}{" "}
-                  {selfEvidence
-                    ? t("completed execution recorded")
-                    : t("not yet verified")}
-                </li>
-                <li>
-                  {t("Specialist task:")}{" "}
-                  {otherEvidence
-                    ? t("completed execution recorded")
-                    : t("not yet verified")}
-                </li>
-              </ul>
-              <PromptActions
-                readLabel={t("Read routing test prompt")}
-                prompt={routingPrompt}
-                copyButton={
-                  <CopyControl
-                    disabled={blocked || !currentAgent || !config.enabled}
-                    copy={() => copyText(routingPrompt)}
-                    label={t("Copy routing test prompt")}
-                    onResult={(ok) => promptCopyResult(ok, t("Routing test prompt copied. It authorizes only the described synthetic tasks."))}
-                  />
+              <details
+                open={
+                  !canEnable ||
+                  Boolean(testDelivery) ||
+                  Boolean(setup?.bridge_test_overdue)
                 }
-              />
-              <p className="crew-footnote">
-                {t(
-                  "Enable delivery first, then run only the authorized sample tasks. Recorded completion is reported by the worker; check the resulting task and Grok conversation.",
+              >
+                <summary>{t("Diagnostics & routing test")}</summary>
+                <ul aria-label={t("Connection test progress")}>
+                  <li>
+                    {t("Webhook:")}{" "}
+                    {testDelivery
+                      ? deliveryState(val(testDelivery, "state"))
+                      : t("no current delivery recorded")}
+                  </li>
+                  <li>
+                    {t("Routine:")}{" "}
+                    {setup?.test_acknowledged
+                      ? t("test acknowledged")
+                      : t("awaiting acknowledgment")}
+                  </li>
+                  <li>
+                    {t("Routine capabilities:")}{" "}
+                    {setup?.runtime_reported ? t("reported") : t("awaiting report")}
+                  </li>
+                  {parentBridge && (
+                    <>
+                      <li>
+                        {t("Parent wake capability:")}{" "}
+                        {setup?.parent_wake_reported
+                          ? t("reported")
+                          : t("awaiting report")}
+                      </li>
+                      <li>
+                        {t("Parent conversation:")}{" "}
+                        {setup?.parent_received
+                          ? t("receipt recorded")
+                          : t("awaiting receipt")}
+                      </li>
+                      {setup?.bridge_test_recipient_agent_id &&
+                        setup.bridge_test_recipient_agent_id !== config.agent && (
+                          <li>
+                            {t("Native send:")}{" "}
+                            {setup.bridge_send_reported
+                              ? t("reported")
+                              : t("not reported")}
+                          </li>
+                        )}
+                      <li>
+                        {t("Recipient:")}{" "}
+                        {setup?.bridge_test_recipient_agent_id === config.agent
+                          ? t("not needed for this dispatcher-only test")
+                          : setup?.recipient_acknowledged
+                            ? t("acknowledgment recorded")
+                            : t("awaiting acknowledgment")}
+                      </li>
+                    </>
+                  )}
+                </ul>
+                {parentBridge && setup?.bridge_test_recipient_agent_id && (
+                  <p>
+                    {t("Latest test recipient:")}{" "}
+                    {val(
+                      agents.find(
+                        (a) => a.id === setup.bridge_test_recipient_agent_id,
+                      ),
+                      "name",
+                    ) || t("Unavailable agent")}
+                  </p>
                 )}
-              </p>
+                <h4>{t("Verify task routing (optional)")}</h4>
+                <ul>
+                  <li>
+                    {t("Dispatcher task:")}{" "}
+                    {selfEvidence
+                      ? t("completed execution recorded")
+                      : t("not yet verified")}
+                  </li>
+                  <li>
+                    {t("Specialist task:")}{" "}
+                    {otherEvidence
+                      ? t("completed execution recorded")
+                      : t("not yet verified")}
+                  </li>
+                </ul>
+                <PromptActions
+                  readLabel={t("Read routing test prompt")}
+                  prompt={routingPrompt}
+                  copyButton={
+                    <CopyControl
+                      disabled={blocked || !currentAgent || !config.enabled}
+                      copy={() => copyText(routingPrompt)}
+                      label={t("Copy routing test prompt")}
+                      onResult={(ok) =>
+                        promptCopyResult(
+                          ok,
+                          t(
+                            "Routing test prompt copied. It authorizes only the described synthetic tasks.",
+                          ),
+                        )
+                      }
+                    />
+                  }
+                />
+                <p className="crew-footnote">
+                  {t(
+                    "Receiver acceptance, parent receipt and recipient acknowledgment are separate stages. Check Grok before retrying an uncertain outcome.",
+                  )}
+                </p>
+              </details>
             </Step>
           </div>
           )}
+          {!hideWakeRules && (
           <form
             className="crew-webhook-card crew-wake-rules"
             aria-labelledby="crew-wake-rules-title"
@@ -1523,6 +1476,7 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
               </p>
             )}
           </form>
+          )}
           {stranded.length > 0 && (
             <section
               className="crew-webhook-card crew-stranded"
@@ -1607,6 +1561,39 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
           </section>
           <details className="crew-webhook-card crew-advanced">
             <summary>{t("Advanced settings and recovery")}</summary>
+            <label className="crew-field">
+              <span>{t("Dispatch path")}</span>
+              <select
+                value={parentBridge ? "parent_bridge" : "native"}
+                disabled={blocked}
+                onChange={(e) =>
+                  void mutate(
+                    "webhook.integration.update",
+                    { dispatch_mode: e.target.value },
+                    config,
+                    t(
+                      "Dispatch path changed. Apply the current instructions and test again. Credentials were preserved.",
+                    ),
+                  )
+                }
+              >
+                <option value="parent_bridge">
+                  {t("Via the bot's parent conversation")}
+                </option>
+                <option value="native">
+                  {t("Directly inside the webhook routine")}
+                </option>
+              </select>
+            </label>
+            <p className="crew-footnote">
+              {parentBridge
+                ? t(
+                    "Recommended for Grok: the routine wakes its parent conversation, which can work or message a teammate.",
+                  )
+                : t(
+                    "Use direct dispatch only when native bot messaging is available inside the routine.",
+                  )}
+            </p>
             {legacyCount > 0 && (
               <p>
                 {t(

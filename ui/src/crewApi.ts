@@ -32,6 +32,13 @@ export type ArtifactLink = {
   link: string;
 };
 export type ConnectedApp = { id: string; name: string; created: number };
+export type WakeStatus = {
+  mode: "direct" | "drop";
+  configured: boolean;
+  subscribers_total: number;
+  wildcard_subscribers: number;
+  connected_topics: string[];
+};
 
 function retryDelayMs(error: unknown, attempt: number): number {
   const raw =
@@ -253,6 +260,54 @@ export const crewApi = {
       URL.revokeObjectURL(url);
     }
     return filename;
+  },
+  async wakeStatus(): Promise<WakeStatus> {
+    return (await pb.send("/api/crew/wake-status", {
+      method: "GET",
+    })) as WakeStatus;
+  },
+  async wakeToken(
+    rotate = false,
+    topics: string[] = [],
+  ): Promise<{
+    token: string;
+    wake_path: string;
+    mode: "direct" | "drop";
+    rotatable: boolean;
+    topics?: string[];
+    queue_id: string;
+    seq: number;
+    subscribers: number;
+  }> {
+    return (await pb.send("/api/crew/wake-token", {
+      method: "POST",
+      body: topics.length ? { rotate, topics } : { rotate },
+    })) as {
+      token: string;
+      wake_path: string;
+      mode: "direct" | "drop";
+      rotatable: boolean;
+      topics?: string[];
+      queue_id: string;
+      seq: number;
+      subscribers: number;
+    };
+  },
+  async wakeTest(topic = ""): Promise<{
+    queue_id: string;
+    seq: number;
+    topic?: string;
+    subscribers: number;
+  }> {
+    return (await pb.send("/api/crew/wake-test", {
+      method: "POST",
+      body: topic ? { topic } : {},
+    })) as {
+      queue_id: string;
+      seq: number;
+      topic?: string;
+      subscribers: number;
+    };
   },
 };
 export const statuses = [

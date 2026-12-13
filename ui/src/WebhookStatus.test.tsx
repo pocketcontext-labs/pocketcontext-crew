@@ -74,6 +74,10 @@ async function open() {
   fireEvent.click(screen.getByText("Advanced settings and recovery"));
   const credentialDetails = screen.getByText("Replace saved credentials");
   fireEvent.click(credentialDetails);
+  const diagnostics = screen.queryByText("Diagnostics & routing test");
+  if (diagnostics && !diagnostics.closest("details")?.hasAttribute("open")) {
+    fireEvent.click(diagnostics);
+  }
   const recovery = screen.queryByText("Recover interrupted work");
   if (recovery) fireEvent.click(recovery);
 }
@@ -104,7 +108,7 @@ it("saves manually entered credentials without enabling or testing and clears bo
     expect(screen.queryByLabelText("Replacement secret")).toBeNull(),
   );
   fireEvent.click(
-    screen.getByRole("button", { name: /Enter webhook credentials/ }),
+    screen.getByRole("button", { name: /Choose your dispatcher & webhook credentials/ }),
   );
   fireEvent.click(screen.getByText("Replace saved credentials"));
   expect(screen.getByLabelText("Replacement secret")).toHaveValue("");
@@ -488,9 +492,6 @@ it("sends an explicit parent bridge test to a mapped teammate while delivery is 
   expect(screen.getByRole("combobox", { name: "Test recipient" })).toHaveValue(
     "learn",
   );
-  expect(
-    screen.getByText(/explicitly sends a diagnostic message/),
-  ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Send test" }));
   await waitFor(() =>
     expect(crewApi.write).toHaveBeenCalledWith(
@@ -821,12 +822,7 @@ it("replaces finished setup with one status line and reveals it on request", asy
   expect(screen.queryByRole("region", { name: "Prepare Grok" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Review setup" }));
   expect(screen.getByRole("region", { name: "Prepare Grok" })).toBeVisible();
-  // Reachable once revealed: the optional step opens first, finished ones reopen.
-  expect(stepToggle(/Verify task routing/)).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
-  fireEvent.click(stepToggle(/Enable future notifications/));
+  fireEvent.click(stepToggle(/Test & enable delivery/));
   expect(screen.getByRole("button", { name: "Disable delivery" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Hide setup" }));
   expect(screen.queryByRole("region", { name: "Prepare Grok" })).toBeNull();
@@ -866,33 +862,31 @@ it("keeps the setup-collapsed button for an unconfigured install", async () => {
   fireEvent.click(
     await screen.findByRole("button", { name: "Set up automatic wake-ups" }),
   );
-  expect(screen.getByText(/Connect your Crew MCP address in Grok/)).toBeVisible();
-  expect(screen.getByRole("link", { name: "Open Agents" })).toHaveAttribute("href", "#/agents");
   expect(screen.getByRole("heading", { name: "Grok setup" })).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Crew dispatcher" })).toBeVisible();
 });
 it("expands only the first incomplete step and reopens finished ones", async () => {
-  config.url_configured = false;
-  config.secret_configured = false;
   completeSetup();
+  config.sync_status = "unverified";
+  config.applied_revision = 1;
   config.enabled = false;
   await settled();
-  // Dispatcher and Grok are done; credentials are the first incomplete step.
-  expect(stepToggle(/Enter webhook credentials/)).toHaveAttribute(
+  // Step 1 (dispatcher & credentials) is done; step 2 (Prepare Grok) is the first incomplete step.
+  expect(stepToggle(/Prepare Grok/)).toHaveAttribute(
     "aria-expanded",
     "true",
   );
-  expect(screen.getByLabelText("Webhook URL")).toBeVisible();
-  expect(stepToggle(/Choose your dispatcher/)).toHaveTextContent("Complete");
-  expect(stepToggle(/Choose your dispatcher/)).toHaveAttribute(
+  expect(stepToggle(/Choose your dispatcher & webhook credentials/)).toHaveTextContent("Complete");
+  expect(stepToggle(/Choose your dispatcher & webhook credentials/)).toHaveAttribute(
     "aria-expanded",
     "false",
   );
   expect(screen.queryByRole("combobox", { name: "Crew dispatcher" })).toBeNull();
-  expect(stepToggle(/Enable future notifications/)).not.toHaveTextContent(
+  expect(stepToggle(/Test & enable delivery/)).not.toHaveTextContent(
     "Complete",
   );
   expect(screen.queryByRole("button", { name: "Enable delivery" })).toBeNull();
-  fireEvent.click(stepToggle(/Choose your dispatcher/));
+  fireEvent.click(stepToggle(/Choose your dispatcher & webhook credentials/));
   expect(
     screen.getByRole("combobox", { name: "Crew dispatcher" }),
   ).toBeVisible();
@@ -909,10 +903,9 @@ it("keeps a step in progress and its typed values across a background refresh", 
   fireEvent.change(screen.getByLabelText("Webhook secret"), {
     target: { value: "synthetic-typed-secret" },
   });
-  // A background change makes an earlier step the first incomplete one.
+  // A background change updates mappings while step 1 stays open with its draft values.
   fixtures.webhook_mappings = [fixtures.webhook_mappings[0]];
   await backgroundRefresh();
-  expect(stepToggle(/Prepare Grok/)).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByLabelText("Webhook URL")).toHaveValue(
     "https://typing.example/hook",
   );
@@ -920,9 +913,9 @@ it("keeps a step in progress and its typed values across a background refresh", 
     "synthetic-typed-secret",
   );
   // Closing and reopening keeps a draft in memory without showing it as text.
-  fireEvent.click(stepToggle(/Enter webhook credentials/));
+  fireEvent.click(stepToggle(/Choose your dispatcher & webhook credentials/));
   expect(screen.queryByLabelText("Webhook secret")).toBeNull();
-  fireEvent.click(stepToggle(/Enter webhook credentials/));
+  fireEvent.click(stepToggle(/Choose your dispatcher & webhook credentials/));
   const secret = screen.getByLabelText("Webhook secret");
   expect(secret).toHaveValue("synthetic-typed-secret");
   expect(secret).toHaveAttribute("type", "password");

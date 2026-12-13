@@ -381,8 +381,8 @@ describe("Files section", () => {
     const section = await screen.findByRole("region", { name: "Files" });
     await waitFor(() => expect(section).toHaveFocus());
     expect(scroll).toHaveBeenCalled();
-    // The query is dropped, so a refresh or Back does not scroll again.
-    expect(location.hash).toBe("#/connect");
+    // The query is dropped and Files lives under Settings, so a refresh or Back does not scroll again.
+    expect(location.hash).toBe("#/settings");
   });
   it("hides adding in read-only items", async () => {
     attachments = [att("img1")];

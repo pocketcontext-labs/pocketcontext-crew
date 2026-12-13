@@ -551,6 +551,52 @@ func whTransition(app core.App, t *core.Record, old *whTaskState, opts whTransit
 	return err
 }
 
+// wakeStreamAllowsCauses applies the workspace's shared Wake Rules
+// (webhook_configs.subscriptions) to local SSE watchers as well as Grok Bots,
+// falling back to Crew's default wake causes if no global config exists yet.
+func wakeStreamAllowsCauses(app core.App, causes []string) bool {
+	if len(causes) == 0 {
+		return false
+	}
+	var subs []string
+	if cfg := whGlobalConfig(app); cfg != nil {
+		subs = whJSONStrings(cfg, "subscriptions")
+	}
+	if len(subs) == 0 {
+		subs = []string{"created", "assigned", "reassigned", "ready", "reopened", "review_outcome"}
+	}
+	for _, c := range causes {
+		if slices.Contains(subs, c) {
+			return true
+		}
+	}
+	return false
+}
+
+// wakeStreamTargetAgent resolves the opaque agent ID that should receive a
+// local SSE wake for task t, or "" if no active agent should wake locally
+// (including when an active Grok Bot mapping owns this agent, preventing
+// double-wakes across Grok and local watchers).
+func wakeStreamTargetAgent(app core.App, t *core.Record) string {
+	s := whState(app, t)
+	if !whEligible(s) {
+		return ""
+	}
+	if whRoute(app, t) != nil {
+		return ""
+	}
+	id := s.assigned
+	if id == "" {
+		if rt, err := whRouting(app); err == nil && !rt.GetBool("paused") {
+			id = rt.GetString("triage_agent")
+		}
+	}
+	if !whActiveAgent(app, id) {
+		return ""
+	}
+	return id
+}
+
 func whTransitionResult(app core.App, t *core.Record, old *whTaskState, opts whTransitionOpts) (bool, error) {
 	held := t.GetString("readiness") == "waiting" && !whTerminal(t.GetString("status"))
 	since := ""
@@ -616,6 +662,15 @@ func whTransitionResult(app core.App, t *core.Record, old *whTaskState, opts whT
 		whCancel(app, "task={:task}", dbx.Params{"task": t.Id})
 	}
 	if notify {
+		// Ring the local wake-stream doorbell for actionable work wakes and
+		// review decisions (approved / changes_requested / rejected) scoped to
+		// the target agent's opaque ID (skipped when Grok Bot owns the agent),
+		// respecting the workspace's shared Wake Rules.
+		if (opts.outcome == "" || opts.outcome == "changes_requested" || opts.outcome == "approved" || opts.outcome == "rejected") && wakeStreamAllowsCauses(app, causes) {
+			if targetID := wakeStreamTargetAgent(app, t); targetID != "" {
+				ringWakeStream(app, targetID)
+			}
+		}
 		var extra map[string]any
 		if opts.outcome != "" && opts.review != "" {
 			extra = map[string]any{"review_id": opts.review}
@@ -676,6 +731,11 @@ func whCommentWakeNow(app core.App, t *core.Record, eventID string) (map[string]
 }
 
 func whOwnerComment(app core.App, t *core.Record, eventID string) (string, error) {
+	if wakeStreamAllowsCauses(app, []string{"comment"}) {
+		if targetID := wakeStreamTargetAgent(app, t); targetID != "" {
+			ringWakeStream(app, targetID)
+		}
+	}
 	if !whCommentRoutable(app, t) {
 		return "", nil
 	}

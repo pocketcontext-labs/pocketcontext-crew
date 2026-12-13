@@ -32,7 +32,7 @@ describe("files and help translations", () => {
     expect(
       screen.getByText("Agenten müssen zuerst verbunden werden."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Agenten im Chat nutzen" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Gut zu wissen" })).toBeVisible();
     expect(
       screen.getByRole("link", { name: "Aufgaben öffnen" }),
     ).toBeInTheDocument();
@@ -80,9 +80,7 @@ describe("files and help translations", () => {
       /^Agents must be connected first\. Connect an agent shows the steps for this Crew\.$/,
     );
     expect(
-      screen.getByText("Connect your AI app once.").closest("li"),
-    ).toHaveTextContent(
-      /^Connect your AI app once\. Add Crew’s MCP address in Claude, ChatGPT, Gemini or your AI app\. After that, you never need to copy agent instructions out of Crew\.$/,
-    );
+      screen.getByRole("heading", { name: "Three ways to run your agents" }),
+    ).toBeInTheDocument();
   });
 });
