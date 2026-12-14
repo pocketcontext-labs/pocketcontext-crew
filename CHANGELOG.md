@@ -5,6 +5,7 @@ release notes in [docs/releases/](docs/releases/); upgrade steps are in
 [docs/upgrades.md](docs/upgrades.md). Downloads are on the
 [GitHub releases page](https://github.com/pocketcontext-labs/pocketcontext-crew/releases).
 
+- **[0.51.1](docs/releases/0.51.1.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.51.1) · Add Drop Help & Bug Reporting link (`DROP_APP_SUPPORT_URL` / `support_url`) in Settings when hosted on Drop `0.42.0+`.
 - **[0.51.0](docs/releases/0.51.0.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.51.0) · Node-local topic-scoped SSE wake stream (`wake_stream_v1`) and `pocketcontext-crew watch` for live-observable Codex, Antigravity, Claude Code, and tmux; unified Wake Rules with Triage picker; 3-step Grok setup (`parent_bridge` default); simplified Connect, Settings, Agents, and Guide UX.
 - **[0.50.0](docs/releases/0.50.0.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.50.0) · Unified agent `instructions` and `agent_revisions` history, retired `Person`/session-prompt copy-paste, MCP `work_as` prompt and name lookup, simplified 3-step onboarding and ephemeral vs permanent chat UX while preserving Grok Bot webhooks (one-way migration).
 - **[0.49.3](docs/releases/0.49.3.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.49.3) · Unified MCP OAuth `/oauth/authorize` consent card UI with PocketContext Crew brand mark, monospace callback box, and light/dark mode parity.

@@ -764,8 +764,9 @@ func crewReadHandler(e *core.RequestEvent) error {
 	}
 	if col == "custom_domain" {
 		return e.JSON(http.StatusOK, map[string]any{
-			"hostname":   strings.ToLower(strings.TrimSuffix(strings.TrimSpace(os.Getenv("DROP_CUSTOM_DOMAIN")), ".")),
-			"manage_url": strings.TrimSpace(os.Getenv("DROP_APP_MANAGE_URL")),
+			"hostname":    strings.ToLower(strings.TrimSuffix(strings.TrimSpace(os.Getenv("DROP_CUSTOM_DOMAIN")), ".")),
+			"manage_url":  strings.TrimSpace(os.Getenv("DROP_APP_MANAGE_URL")),
+			"support_url": strings.TrimSpace(os.Getenv("DROP_APP_SUPPORT_URL")),
 		})
 	}
 	if !slices.Contains(crewCollectionNames, col) {
