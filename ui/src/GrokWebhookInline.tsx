@@ -299,7 +299,7 @@ export default function GrokWebhookInline({
       )}
 
       {enabled && (
-        <div className="rounded-lg border border-[var(--pc-accent)]/35 bg-[var(--pc-accent-soft)]/50 px-3.5 py-3 space-y-3">
+        <div className="rounded-lg border border-[var(--pc-accent)]/35 bg-[var(--pc-accent-soft)]/50 px-3 py-3 sm:px-3.5 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[var(--pc-text)]">
               <span className="w-5 h-5 rounded-full bg-[var(--pc-accent)] text-[var(--pc-accent-text)] grid place-items-center shrink-0">
@@ -331,7 +331,7 @@ export default function GrokWebhookInline({
                   value={selectedRecipient?.id || ""}
                   disabled={sendingTask}
                   onChange={(e) => setHelloRecipient(e.target.value)}
-                  className="rounded-lg border border-[var(--pc-border-strong)] bg-[var(--pc-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--pc-text)]"
+                  className="max-w-full rounded-lg border border-[var(--pc-border-strong)] bg-[var(--pc-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--pc-text)]"
                 >
                   {recipientChoices.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -345,6 +345,7 @@ export default function GrokWebhookInline({
                 type="button"
                 variant="primary"
                 size="sm"
+                className="w-full sm:w-auto"
                 disabled={sendingTask || !selectedRecipient}
                 onClick={() => void handleSendHelloTask()}
               >
@@ -449,7 +450,7 @@ export default function GrokWebhookInline({
 
       {/* Webhook credentials form (collapsed once enabled unless replacing) */}
       {(!enabled || replaceCreds) && (
-        <div className="rounded-lg border border-[var(--pc-border)] bg-[var(--pc-surface)] px-3.5 py-3 space-y-3">
+        <div className="rounded-lg border border-[var(--pc-border)] bg-[var(--pc-surface)] px-3 py-3 sm:px-3.5 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--pc-text)]">
               {credsConfigured && (
@@ -531,6 +532,7 @@ export default function GrokWebhookInline({
                   type="submit"
                   variant="primary"
                   size="sm"
+                  className="w-full sm:w-auto"
                   disabled={busy || !url.trim() || !cleanWebhookSecret(secret)}
                 >
                   {busy ? (
@@ -557,6 +559,7 @@ export default function GrokWebhookInline({
                 type="button"
                 variant="primary"
                 size="sm"
+                className="w-full sm:w-auto"
                 disabled={busy || !canEnable}
                 onClick={() => void handleEnableOnly()}
               >

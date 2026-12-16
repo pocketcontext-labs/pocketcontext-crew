@@ -749,7 +749,7 @@ export default function Home({
       {/* Onboarding stepper card (shown right up top until done or dismissed) */}
       {showGetStarted && (
         <section
-          className="pc-card p-5 sm:p-6 space-y-4"
+          className="pc-card p-4 sm:p-6 space-y-4"
           aria-label={t("Get started")}
         >
           <header className="flex items-center justify-between gap-3 flex-wrap">
@@ -808,27 +808,27 @@ export default function Home({
                 <li
                   key={step.title}
                   aria-current={index === current ? "step" : undefined}
-                  className={`flex items-start gap-3 p-3 rounded-xl border transition-colors ${
+                  className={`p-3 rounded-xl border transition-colors ${
                     expanded
                       ? "border-[var(--pc-accent)]/40 bg-[var(--pc-accent-soft)]/30"
                       : "border-[var(--pc-border)] bg-[var(--pc-surface)]"
                   }`}
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`w-6 h-6 rounded-full grid place-items-center text-xs font-semibold shrink-0 mt-0.5 ${
-                      step.done
-                        ? "bg-[var(--pc-accent)] text-[var(--pc-accent-text)]"
-                        : index === current
-                          ? "bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] border border-[var(--pc-accent)]"
-                          : "bg-[var(--pc-surface-subtle)] text-[var(--pc-text-muted)]"
-                    }`}
-                  >
-                    {step.done ? <Check size={13} /> : index + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
+                  <div className="flex items-start gap-3">
+                    <span
+                      aria-hidden="true"
+                      className={`w-6 h-6 rounded-full grid place-items-center text-xs font-semibold shrink-0 mt-0.5 ${
+                        step.done
+                          ? "bg-[var(--pc-accent)] text-[var(--pc-accent-text)]"
+                          : index === current
+                            ? "bg-[var(--pc-accent-soft)] text-[var(--pc-accent)] border border-[var(--pc-accent)]"
+                            : "bg-[var(--pc-surface-subtle)] text-[var(--pc-text-muted)]"
+                      }`}
+                    >
+                      {step.done ? <Check size={13} /> : index + 1}
+                    </span>
                     <h3
-                      className={`text-sm font-medium m-0 ${
+                      className={`min-w-0 flex-1 text-sm font-medium m-0 ${
                         step.done
                           ? "line-through text-[var(--pc-text-muted)]"
                           : "text-[var(--pc-text)]"
@@ -848,8 +848,8 @@ export default function Home({
                         )}
                       </button>
                     </h3>
-                    {expanded && step.body}
                   </div>
+                  {expanded && <div className="min-w-0 sm:pl-9">{step.body}</div>}
                 </li>
               );
             })}
