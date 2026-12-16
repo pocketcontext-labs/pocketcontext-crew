@@ -12,7 +12,7 @@ const (
 	crewDispatchEnd   = "<!-- crew-dispatch:end -->"
 )
 
-var crewDefaultInstructions = migrationCanonicalInstructions["1803100000_crew_agent_identity.js"]
+var crewDefaultInstructions = migrationCanonicalInstructions["1803200000_crew_direct_enable.js"]
 
 func setupError(code, message string, status ...int) error {
 	st := http.StatusConflict

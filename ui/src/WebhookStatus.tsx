@@ -79,8 +79,8 @@ const wakeRules: WakeRule[] = [
   {
     reason: "comment",
     label: "Owner comment",
-    recommended: false,
-    help: "Wakes the assigned bot when you comment on a Ready task in the browser; agent comments never wake. Turn on if you steer bots through comments. Off: comments are only recorded.",
+    recommended: true,
+    help: "Wakes the assigned bot when you comment on a Ready task in the browser; agent comments never wake. Turn off if you want to leave notes without waking a bot.",
   },
 ];
 const recommendedSubscriptions = wakeRules
@@ -350,8 +350,6 @@ export default function WebhookStatus({
   const [message, setMessage] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [subscriptions, setSubscriptions] = useState<string[]>([]);
-  const [roleInstructions, setRoleInstructions] = useState("");
-  const [reportingInstructions, setReportingInstructions] = useState("");
   const [url, setUrl] = useState("");
   const [secret, setSecret] = useState("");
   const [testRecipient, setTestRecipient] = useState("");
@@ -368,8 +366,6 @@ export default function WebhookStatus({
   const busyRef = useRef(false);
   const formBase = useRef<{
     subscriptions: string[];
-    role: string;
-    reporting: string;
     limit: string;
   }>(undefined);
   useEffect(() => {
@@ -407,8 +403,6 @@ export default function WebhookStatus({
       // value, so a refresh never overwrites what the owner is typing.
       const next = {
         subscriptions: list(current, "subscriptions"),
-        role: val(current, "role_instructions"),
-        reporting: val(current, "reporting_instructions"),
         limit: String(Number(rs[0]?.max_bot_handoffs) || 4),
       };
       const base = formBase.current;
@@ -416,12 +410,6 @@ export default function WebhookStatus({
         !base || JSON.stringify(value) === JSON.stringify(base.subscriptions)
           ? next.subscriptions
           : value,
-      );
-      setRoleInstructions((value) =>
-        !base || value === base.role ? next.role : value,
-      );
-      setReportingInstructions((value) =>
-        !base || value === base.reporting ? next.reporting : value,
       );
       setHandoffLimit((value) =>
         !base || value === base.limit ? next.limit : value,
@@ -675,30 +663,10 @@ export default function WebhookStatus({
 2. Reuse the selected dispatcher ${JSON.stringify(val(currentAgent, "name"))} (Crew agent ${JSON.stringify(val(currentAgent, "id"))}). Discover existing Grok Bots and save confirmed mappings with each bot's display name as bot_name; ask only about ambiguous matches. Never guess identifiers or use a Crew agent ID as a native messaging address.
 3. The configured dispatch mode is ${parentBridge ? "parent_bridge: the webhook routine wakes this bot's parent conversation with WakeParent; the parent handles its own work or calls SendToAgent with priority:true for a teammate" : "native: dispatch directly inside the webhook routine using its native messaging tools"}. Apply Crew's current managed instruction block to the existing webhook routine, preserving the bot's role and reporting settings outside it. Read saved text back and report synchronization honestly.
 4. Inspect tools in their actual execution context. Do not claim native messaging inside a routine merely because the parent can send. Follow Crew's durable wake/send guards and report missing tools honestly. Never retry an ambiguous native call.
-5. Confirm that each recipient has the owner's direct authorization to use this Crew instance for its assigned work and explicit setup diagnostics. Report any missing authorization; do not claim that your message grants it.
-6. I will copy the webhook URL and key directly from Grok into Crew's browser form. Never read, request, print or copy those values into chat, notes or MCP. Reuse the existing routine and credential binding.
-7. Do not enable delivery, test, send bot messages, replay tasks or perform work from this setup request. Report readiness and exact remaining blockers.
+5. I will copy the webhook URL and key directly from Grok into Crew's browser form. Never read, request, print or copy those values into chat, notes or MCP. Reuse the existing routine and credential binding.
+6. Do not enable delivery, test, send bot messages, replay tasks or perform work from this setup request. Report readiness and exact remaining blockers.
 
 Fetch the current canonical managed block from the global configuration's instructions field. Setup uses the full capabilities; wake runs read only crew_read {collection:"capabilities", id:"execution"} and skip it when they already hold the payload's capabilities_digest. The runtime must stop if execution.begin cannot establish authority; never fall back to ordinary task writes.`;
-  const localSimulator = import.meta.env.DEV && import.meta.env.VITE_CREW_GROK_SIMULATOR === "1" &&
-    window.location.hostname === "127.0.0.1" && !mcpUrl;
-  const authorizationTarget = localSimulator
-    ? window.location.origin + " through the local Crew CLI"
-    : mcpUrl + " through our shared MCP connection";
-  const authorizationPrompt = `I authorize this bot to use my Crew instance at ${authorizationTarget} for explicitly tagged setup diagnostics and work assigned to its Crew agent. This authorization is subject to my existing task and human-review rules. It does not authorize other Crew instances, production changes, external actions or unrelated bot messages.
-
-For a setup diagnostic, verify the connected instance, use Crew's current capability contract, and record only your own receipt and acknowledgment. Distinguish an automatically started turn from a human follow-up. Do no task work during a diagnostic and do not send acknowledgment loops. If the instance or recipient is ambiguous, stop and report the issue.`;
-  // The owner posts this once in a Grok group with every bot: each bot reads the
-  // owner's own message, which a relayed message from another bot can't replace.
-  const groupAuthorizationPrompt = authorizationPrompt
-    .replace(
-      "I authorize this bot to use my Crew instance",
-      "I authorize every bot in this group chat to use my Crew instance",
-    )
-    .replace("work assigned to its Crew agent", "work assigned to its own Crew agent")
-    .concat(
-      "\n\nEach bot: reply once here to confirm, then stop. Do not respond to other bots' confirmations.",
-    );
   function promptCopyResult(ok: boolean, message: string) {
     if (ok) setMessage(message);
     else setError(t("Could not copy. Open the prompt and copy its text manually."));
@@ -707,7 +675,8 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
     event.preventDefault();
     const fields: Record<string, unknown> = {};
     if (url.trim()) fields.url = url.trim();
-    if (secret) fields.secret = secret;
+    const cleanedSecret = secret.trim().replace(/^Bearer\s+/i, "").trim();
+    if (cleanedSecret) fields.secret = cleanedSecret;
     const ok = await mutate(
       "webhook.credentials.update",
       fields,
@@ -963,9 +932,15 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
               help="webhook-credentials"
             >
               <p>
-                {t(
-                  "Pick one existing Grok bot to route notifications, then paste its webhook URL and secret from Grok.",
-                )}
+                {currentAgent &&
+                (!config.url_configured || !config.secret_configured)
+                  ? t(
+                      "{name} is already selected as your dispatcher. Paste its webhook URL and secret from Grok below.",
+                      { name: val(currentAgent, "name") },
+                    )
+                  : t(
+                      "Pick one existing Grok bot to route notifications, then paste its webhook URL and secret from Grok.",
+                    )}
               </p>
               <HelpField label={t("Crew dispatcher")} topic="dispatcher">
                 <select
@@ -1067,9 +1042,8 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
               </details>
             </Step>
             <Step {...stepProps(2)} title={t("Prepare Grok")}>
-              <p>{t("Two prompts, in this order. Both are required.")}</p>
               <h4 className="crew-prompt-step">
-                {t("First: paste once into {name}'s Grok chat", {
+                {t("Paste once into {name}'s Grok chat", {
                   name: val(currentAgent, "name") || t("your selected bot"),
                 })}
               </h4>
@@ -1124,53 +1098,6 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
                   );
                 })}
               </ul>
-              {(mcpUrl || localSimulator) && (
-                <div>
-                  <h4 className="crew-prompt-step">
-                    {t("Then: paste once into a Grok group with all your bots")}
-                  </h4>
-                  <p>
-                    {t(
-                      "Create a group chat with you and {who}, then paste this there. Do it after the first prompt and before testing. Each bot needs your authorization directly: the first bot can't give it on your behalf.",
-                      {
-                        who:
-                          activeAgents.length > 1
-                            ? t("all {n} bots", { n: activeAgents.length })
-                            : t("your bot"),
-                      },
-                    )}
-                  </p>
-                  <PromptActions
-                    readLabel={t("Read group authorization prompt")}
-                    prompt={groupAuthorizationPrompt}
-                    copyButton={
-                      <CopyControl
-                        disabled={blocked}
-                        copy={() => copyText(groupAuthorizationPrompt)}
-                        label={t("Copy group authorization prompt")}
-                        onResult={(ok) => promptCopyResult(ok, t("Group authorization prompt copied. Paste it once in the group with all your bots."))}
-                      />
-                    }
-                  />
-                  <details className="crew-prompt-fallback">
-                    <summary>
-                      {t("Can't use a group? Paste into each bot's own chat")}
-                    </summary>
-                  <PromptActions
-                    readLabel={t("Read bot authorization prompt")}
-                    prompt={authorizationPrompt}
-                    copyButton={
-                      <CopyControl
-                        disabled={blocked}
-                        copy={() => copyText(authorizationPrompt)}
-                        label={t("Copy bot authorization prompt")}
-                        onResult={(ok) => promptCopyResult(ok, t("Authorization prompt copied. Paste it into each bot's own conversation."))}
-                      />
-                    }
-                  />
-                  </details>
-                </div>
-              )}
               {mapped < activeAgents.length && (
                 <p className="crew-footnote">
                   {t(
@@ -1561,39 +1488,6 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
           </section>
           <details className="crew-webhook-card crew-advanced">
             <summary>{t("Advanced settings and recovery")}</summary>
-            <label className="crew-field">
-              <span>{t("Dispatch path")}</span>
-              <select
-                value={parentBridge ? "parent_bridge" : "native"}
-                disabled={blocked}
-                onChange={(e) =>
-                  void mutate(
-                    "webhook.integration.update",
-                    { dispatch_mode: e.target.value },
-                    config,
-                    t(
-                      "Dispatch path changed. Apply the current instructions and test again. Credentials were preserved.",
-                    ),
-                  )
-                }
-              >
-                <option value="parent_bridge">
-                  {t("Via the bot's parent conversation")}
-                </option>
-                <option value="native">
-                  {t("Directly inside the webhook routine")}
-                </option>
-              </select>
-            </label>
-            <p className="crew-footnote">
-              {parentBridge
-                ? t(
-                    "Recommended for Grok: the routine wakes its parent conversation, which can work or message a teammate.",
-                  )
-                : t(
-                    "Use direct dispatch only when native bot messaging is available inside the routine.",
-                  )}
-            </p>
             {legacyCount > 0 && (
               <p>
                 {t(
@@ -1632,87 +1526,38 @@ For a setup diagnostic, verify the connected instance, use Crew's current capabi
                 />
               ))}
             </div>
-            <h3>{t("Managed instructions")}</h3>
-            <p>
-              {t(
-                "{status}. Matching saved text is reported by the assistant; Crew does not independently inspect Grok.",
-                { status: syncLabel },
-              )}
+            <h3>{t("Routine protocol")}</h3>
+            <p className="crew-footnote">
+              {val(config, "routine_ref")
+                ? t("Routine: {ref} · {status} (rev {n})", {
+                    ref: val(config, "routine_ref"),
+                    status: syncLabel,
+                    n: Number(config.instruction_revision) || 1,
+                  })
+                : t("{status} (rev {n})", {
+                    status: syncLabel,
+                    n: Number(config.instruction_revision) || 1,
+                  })}
             </p>
-            {val(config, "routine_ref") && (
-              <p>
-                {t("Routine reference: {ref}", {
-                  ref: val(config, "routine_ref"),
-                })}
-              </p>
-            )}
-            <label className="crew-field">
-              <span>{t("Routine instructions")}</span>
-              <textarea
-                readOnly
-                rows={10}
-                value={val(config, "instructions")}
-                disabled={blocked}
-              />
-            </label>
-            <CopyControl
-              disabled={blocked}
-              copy={() => copyText(val(config, "instructions"))}
-              label={t("Copy instructions")}
-              onResult={(ok) => promptCopyResult(ok, t("Managed instructions copied. No credentials are included."))}
-            />
-            <form
-              aria-label={t("Role and reporting instructions")}
-              onSubmit={(e) => {
-                e.preventDefault();
-                // Wake rules are saved in their own section, never from here.
-                void mutate(
-                  "webhook.integration.update",
-                  {
-                    role_instructions: roleInstructions,
-                    reporting_instructions: reportingInstructions,
-                  },
-                  config,
-                  t(
-                    "Instructions saved. Delivery is off until the routine is applied, tested and enabled again.",
-                  ),
-                );
-              }}
-            >
-              <label className="crew-field">
-                <span>{t("Bot role instructions")}</span>
-                <textarea
-                  rows={4}
-                  value={roleInstructions}
+            <details className="crew-prompt-fallback">
+              <summary>{t("View managed protocol block")}</summary>
+              <div className="space-y-2 pt-2">
+                <pre className="m-0 rounded-md bg-[var(--pc-surface-subtle)] border border-[var(--pc-border)] px-3 py-2 text-xs font-mono text-[var(--pc-text)] whitespace-pre-wrap break-words max-h-48 overflow-y-auto select-all leading-relaxed">
+                  {val(config, "instructions")}
+                </pre>
+                <CopyControl
                   disabled={blocked}
-                  onChange={(e) => setRoleInstructions(e.target.value)}
+                  copy={() => copyText(val(config, "instructions"))}
+                  label={t("Copy instructions")}
+                  onResult={(ok) =>
+                    promptCopyResult(
+                      ok,
+                      t("Managed instructions copied. No credentials are included."),
+                    )
+                  }
                 />
-              </label>
-              <label className="crew-field">
-                <span>{t("Reporting instructions")}</span>
-                <textarea
-                  rows={4}
-                  value={reportingInstructions}
-                  disabled={blocked}
-                  onChange={(e) => setReportingInstructions(e.target.value)}
-                />
-              </label>
-              <p className="crew-footnote">
-                {t(
-                  "These settings stay outside Crew's managed block. After changing them, apply and report the saved routine again.",
-                )}
-              </p>
-              <button
-                disabled={
-                  blocked ||
-                  (roleInstructions === val(config, "role_instructions") &&
-                    reportingInstructions ===
-                      val(config, "reporting_instructions"))
-                }
-              >
-                {t("Save instructions")}
-              </button>
-            </form>
+              </div>
+            </details>
             <ExecutionRecovery
               executions={executions}
               disabled={blocked}

@@ -620,4 +620,40 @@ func init() {
 	}, func(app core.App) error {
 		return errors.New("Restore a complete pre-upgrade backup; agent identity cutover is one-way")
 	}, "1803100000_crew_agent_identity.js")
+
+	// 36. 1803200000_crew_direct_enable.js
+	core.AppMigrations.Register(func(app core.App) error {
+		if err := migUpgradeManagedInstructions(
+			app,
+			migrationCanonicalInstructions["1803200000_crew_direct_enable.js"],
+			"direct_enable_instructions_upgrade",
+			true,
+		); err != nil {
+			return err
+		}
+		// Enable owner comment wakes by default on installs still holding the
+		// previous 7-item default subscription list.
+		c, err := app.FindFirstRecordByFilter("crew_webhook_configs", "scope='global'")
+		if err != nil || c == nil {
+			return nil
+		}
+		subs := whJSONStrings(c, "subscriptions")
+		prevDefault := []string{"created", "assigned", "reassigned", "ready", "reopened", "review_outcome", "catch_up"}
+		if len(subs) == len(prevDefault) {
+			same := true
+			for i := range prevDefault {
+				if subs[i] != prevDefault[i] {
+					same = false
+					break
+				}
+			}
+			if same {
+				c.Set("subscriptions", append(prevDefault, "comment"))
+				return app.Save(c)
+			}
+		}
+		return nil
+	}, func(app core.App) error {
+		return nil
+	}, "1803200000_crew_direct_enable.js")
 }

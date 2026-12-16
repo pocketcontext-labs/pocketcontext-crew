@@ -307,7 +307,7 @@ it("guides a new owner from step one with MCP connection and starter crew", asyn
   history.replaceState(null, "", "/");
   render(<CrewWorkspace />);
   await screen.findByRole("heading", { name: "Get started" });
-  expect(screen.getByText("0 of 3 done")).toBeInTheDocument();
+  expect(screen.getByText("0 of 4 done")).toBeInTheDocument();
   expect(screen.getByText("https://crew.example/mcp")).toBeInTheDocument();
   expect(
     screen.getByRole("link", { name: "0 approvals waiting, open Approvals" }),
@@ -326,7 +326,7 @@ it("reopens crew setup when all agents are deactivated", async () => {
   history.replaceState(null, "", "/");
   render(<CrewWorkspace />);
   expect(await screen.findByRole("button", { name: "Set up starter crew" })).toBeVisible();
-  expect(screen.getByText("1 of 3 done")).toBeVisible();
+  expect(screen.getByText("1 of 4 done")).toBeVisible();
 });
 it.each(["tasks", "notes", "approvals", "shared", "agents", "archive", "settings", "guide", "connect", "search"])(
   "offers starter setup on %s when buckets remain but every agent is inactive", async (route) => {
@@ -352,16 +352,22 @@ it("sets up the starter crew in one atomic request", async () => {
   expect(crewApi.write).toHaveBeenCalledTimes(1);
   expect(crewApi.write).toHaveBeenCalledWith("starter.setup", {});
 });
-it("auto-detects a connected AI app and shows the chat phrase for step three", async () => {
+it("auto-detects a connected AI app and shows Grok Bot by default and General chat phrase on switch", async () => {
   vi.spyOn(crewApi, "connectedApps").mockResolvedValue([
     { id: "grant1", name: "Claude", created: 1700000000 },
   ]);
   fixtures.tasks = [];
   fixtures.reviews = [];
+  localStorage.clear();
   history.replaceState(null, "", "/");
   render(<CrewWorkspace />);
-  await screen.findByText("2 of 3 done");
-  expect(screen.getByText("Work as Network")).toBeInTheDocument();
+  await screen.findByText("2 of 4 done");
+  expect(
+    screen.getByRole("button", { name: "Copy Grok prompt" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "General" }));
+  expect(await screen.findByText("2 of 3 done")).toBeInTheDocument();
+  expect(await screen.findByText("Work as Network")).toBeInTheDocument();
 });
 it("lists what needs the owner and opens reviews from Home", async () => {
   localStorage.clear();
@@ -1261,11 +1267,15 @@ async function renderConnect() {
   });
 }
 
-it("keeps Grok wake-up setup tucked behind the Grok Bots tab for a first-time owner", async () => {
+it("defaults to Grok wake-up setup in MCP mode and lets the owner switch to In chat", async () => {
   fixtures.webhook_configs = [
     { id: "webhook00000001", revision: 1, scope: "global", enabled: false },
   ];
   await renderConnect();
+  expect(
+    await screen.findByRole("region", { name: "Grok Bot integration" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "In chat" }));
   expect(
     screen.queryByRole("region", { name: "Grok Bot integration" }),
   ).toBeNull();

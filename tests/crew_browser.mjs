@@ -477,13 +477,9 @@ try {
  const integration=page.getByRole('region',{name:'Grok Bot integration'});
  await integration.getByRole('combobox',{name:'Crew dispatcher',exact:true}).selectOption({label:'Build'});
  await page.getByText('Dispatcher changed. Connect its routine before enabling delivery.',{exact:true}).waitFor();
- // Dispatch path and bot mappings live inside Advanced settings and recovery.
+ // Bot mappings and protocol block live inside Advanced settings and recovery (parent_bridge is the sole dispatch path).
  await integration.getByText('Advanced settings and recovery',{exact:true}).click();
- await integration.getByRole('combobox',{name:'Dispatch path',exact:true}).selectOption('parent_bridge');
- await page.getByText('Dispatch path changed. Apply the current instructions and test again. Credentials were preserved.',{exact:true}).waitFor();
- // The select re-renders from the saved integration just after the toast appears.
- await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.value==='parent_bridge'),undefined,{timeout:5000});
- assert.equal(await integration.getByRole('combobox',{name:'Dispatch path',exact:true}).inputValue(),'parent_bridge');
+ assert.equal(await integration.getByRole('combobox',{name:'Dispatch path',exact:true}).count(),0,'Legacy Dispatch path selector removed');
  // One step at a time: open Step 2 (Prepare Grok) to inspect the setup prompt while future steps stay collapsed.
  await integration.getByRole('button',{name:/Prepare Grok/}).click();
  await copyButton(integration, 'Copy setup prompt').waitFor();
@@ -511,23 +507,26 @@ try {
  await learnMapping.locator('p').filter({hasText:'Synthetic Learn Grok'}).waitFor();
  await learnMapping.scrollIntoViewIfNeeded();
  await snapView('crew-bot-mapping-card');
- // Shared wake rules sit outside Grok Advanced with recommended values and one Save; Reset only fills the form.
+ // Shared wake rules sit outside Grok Advanced with recommended defaults (including Owner comment ON) and one Save; Reset only fills the form.
  const sharedWakeRegion=page.getByRole('region',{name:'When agents wake up'});
  await sharedWakeRegion.getByText('Customize',{exact:true}).click();
  const wakeRules=sharedWakeRegion.getByRole('form',{name:'Shared wake rules'});
  assert.equal(await wakeRules.evaluate(f=>!!f.closest('.crew-webhooks details')),false,'wake rules outside Advanced');
- assert.equal(await wakeRules.getByRole('button',{name:'Reset to recommended'}).isDisabled(),true,'new installs use the recommended rules');
+ assert.equal(await wakeRules.getByRole('button',{name:'Reset to defaults'}).isDisabled(),true,'new installs use the default rules');
  assert.equal(await wakeRules.getByRole('button',{name:'Save wake rules'}).isDisabled(),true);
+ const ownerSwitch=wakeRules.getByRole('switch',{name:'Owner comment',exact:true});
+ assert.equal(await ownerSwitch.isChecked(),true,'Owner comment is on by default');
  const wakeWrites=writeActions.length;
- await wakeRules.getByRole('checkbox',{name:/^Owner comment/}).check();
+ await ownerSwitch.click();
+ assert.equal(await ownerSwitch.isChecked(),false);
  for(const width of [1280,390]){
   await page.setViewportSize({width,height:900});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false,`Wake rules horizontal overflow at ${width}`);
   if(process.env.CREW_SCREENSHOTS) await wakeRules.screenshot({path:path.join(process.env.CREW_SCREENSHOTS,'crew-wake-rules-'+width+'.png')});
  }
  await page.setViewportSize({width:1440,height:1000});
- await wakeRules.getByRole('button',{name:'Reset to recommended'}).click();
- assert.equal(await wakeRules.getByRole('checkbox',{name:/^Owner comment/}).isChecked(),false);
+ await wakeRules.getByRole('button',{name:'Reset to defaults'}).click();
+ assert.equal(await ownerSwitch.isChecked(),true);
  assert.equal(writeActions.length,wakeWrites,'Wake rules changed nothing before Save');
  for(const width of [1440,390,320]){
   await page.setViewportSize({width,height:900});

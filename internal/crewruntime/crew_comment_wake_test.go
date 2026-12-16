@@ -87,7 +87,16 @@ func TestCommentWakeOwnerOnlyAndReferenceOnly(t *testing.T) {
 }
 
 func TestCommentWakeRequiresSubscriptionAndEligibility(t *testing.T) {
-	a, _, task, first := webhookFixture(t)
+	a, config, task, first := webhookFixture(t)
+	// Explicitly unsubscribe owner comments to verify unsubscribed comments do not wake.
+	updated := webhookOperation(t, a, "webhook.integration.update", config.Id, config.GetInt("revision"), map[string]any{
+		"subscriptions": []string{"created", "assigned", "reassigned", "ready", "reopened", "review_outcome", "catch_up"},
+	}, "")
+	webhookOperation(t, a, "webhook.enable", config.Id, int(updated["revision"].(float64)), map[string]any{}, "")
+	_ = first
+	created := webhookOperation(t, a, "task.create", "", 0, map[string]any{"title": "Unsubscribed comment task", "assigned_agent": config.GetString("agent"), "readiness": "ready"}, "")
+	task = apiWebhookRecord(t, a, "tasks", created["id"].(string))
+	first = apiWebhookDeliveries(t, a, task.Id)[0]
 	ownerComment(t, a, task.Id, "Not subscribed")
 	if len(commentDeliveries(t, a, task.Id)) != 0 || apiWebhookRecord(t, a, "webhook_deliveries", first.Id).GetString("state") != "pending" {
 		t.Fatal("unsubscribed comment woke or cancelled the pending wake")
@@ -330,8 +339,8 @@ func TestCapabilitiesDescribeCommentWakeAndHandoffLimit(t *testing.T) {
 
 func TestCommentWakeMigrationKeepsSubscriptionsAndWork(t *testing.T) {
 	a, c, task, event := webhookFixture(t)
-	if strings.Contains(c.GetString("subscriptions"), "comment") {
-		t.Fatal("default configuration subscribed to comments")
+	if !strings.Contains(c.GetString("subscriptions"), "comment") {
+		t.Fatal("default configuration should subscribe to comments")
 	}
 	// Rehearse on the 0.6.0 layout without the new fields.
 	for collection, names := range map[string][]string{"crew_tasks": {"bot_handoffs", "comment_wake_generation", "comment_wake_event", "handoff_limited"}, "crew_webhook_routing": {"max_bot_handoffs"}} {

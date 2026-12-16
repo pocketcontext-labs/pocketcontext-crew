@@ -2,14 +2,17 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { crewApi, list, val, type Row } from "./crewApi";
 import Help from "./Help";
+import type { HelpTopic } from "./helpContent";
 import { t } from "./i18n";
-import { Button } from "./components/ui/primitives";
+import { Button, Switch } from "./components/ui/primitives";
 
 type WakeRule = {
   reason: string;
   label: string;
   recommended: boolean;
   help: string;
+  helpTopic?: HelpTopic;
+  group: "standard" | "optional";
 };
 
 const sharedWakeRules: WakeRule[] = [
@@ -18,56 +21,71 @@ const sharedWakeRules: WakeRule[] = [
     label: "Created ready",
     recommended: true,
     help: "Wakes the assigned agent when a task is created already Ready.",
+    group: "standard",
+  },
+  {
+    reason: "ready",
+    label: "Marked ready",
+    recommended: true,
+    help: "Wakes the assigned agent when an on-hold task is set to Ready.",
+    group: "standard",
   },
   {
     reason: "assigned",
     label: "Assigned",
     recommended: true,
     help: "Wakes the agent a Ready task is assigned to.",
+    group: "standard",
   },
   {
     reason: "reassigned",
     label: "Reassigned",
     recommended: true,
     help: "Wakes the new agent when a Ready task moves from one agent to another.",
-  },
-  {
-    reason: "ready",
-    label: "Marked ready",
-    recommended: true,
-    help: "Wakes the assigned agent when a task on hold is set Ready.",
+    group: "standard",
   },
   {
     reason: "reopened",
     label: "Reopened",
     recommended: true,
     help: "Wakes the assigned agent when a Ready task is reopened from Done or restored.",
+    group: "standard",
   },
   {
     reason: "review_outcome",
     label: "Review resolved",
     recommended: true,
-    help: "Wakes the assigned agent when you approve, request changes, or reject a review.",
-  },
-  {
-    reason: "unassigned",
-    label: "Unassigned (triage)",
-    recommended: false,
-    help: "Wakes the triage agent below when a Ready task has no assignee.",
-  },
-  {
-    reason: "catch_up",
-    label: "Explicit catch-up",
-    recommended: true,
-    help: "Lets you or your assistant request a catch-up wake on chosen Ready tasks.",
+    help: "Wakes the assigned agent when you approve, request changes, or reject a draft.",
+    group: "standard",
   },
   {
     reason: "comment",
     label: "Owner comment",
+    recommended: true,
+    help: "Wakes the assigned agent when you comment on a Ready task in the browser. Agent comments never wake.",
+    helpTopic: "wake-owner-comment",
+    group: "standard",
+  },
+  {
+    reason: "catch_up",
+    label: "Manual catch-up",
+    recommended: true,
+    help: "Lets you or an assistant explicitly request a wake for chosen Ready tasks.",
+    helpTopic: "wake-catch-up",
+    group: "standard",
+  },
+  {
+    reason: "unassigned",
+    label: "Unassigned tasks (triage)",
     recommended: false,
-    help: "Wakes the assigned agent when you comment on a Ready task in the browser.",
+    help: "Wakes a chosen triage agent when a Ready task has no assignee.",
+    helpTopic: "wake-triage",
+    group: "optional",
   },
 ];
+
+const standardWakeRules = sharedWakeRules.filter((r) => r.group === "standard");
+const triageRule = sharedWakeRules.find((r) => r.reason === "unassigned")!;
 
 const recommendedSubs = sharedWakeRules
   .filter((r) => r.recommended)
@@ -138,17 +156,19 @@ export default function SharedWakeRules({ agents }: { agents: Row[] }) {
 
   const atRecommended =
     sameSet(subscriptions, recommendedSubs) &&
-    (!routing || handoffLimit === String(recommendedLimit));
+    (!routing || handoffLimit === String(recommendedLimit)) &&
+    (!routing || triageAgentId === "");
   const canSave =
     !busy &&
     subscriptions.length > 0 &&
     (!routing || limitValid) &&
     (subsChanged || triageChanged || limitChanged);
 
+  const triageEnabled = subscriptions.includes("unassigned");
   const triageAgent = activeAgents.find((a) => a.id === savedTriage);
   const summaryParts = [
     sameSet(savedSubs, recommendedSubs)
-      ? t("Using recommended triggers")
+      ? t("Using recommended defaults")
       : t("{n} triggers enabled", { n: savedSubs.length }),
     t("Handoff limit: {n}", { n: savedLimit }),
   ];
@@ -156,9 +176,22 @@ export default function SharedWakeRules({ agents }: { agents: Row[] }) {
     summaryParts.push(t("Triage: {name}", { name: val(triageAgent, "name") }));
   }
 
+  const toggleRule = (reason: string, checked: boolean) => {
+    setSubscriptions((xs) =>
+      checked
+        ? xs.includes(reason)
+          ? xs
+          : [...xs, reason]
+        : xs.filter((x) => x !== reason),
+    );
+  };
+
   const resetRecommended = () => {
     setSubscriptions(recommendedSubs);
-    if (routing) setHandoffLimit(String(recommendedLimit));
+    if (routing) {
+      setHandoffLimit(String(recommendedLimit));
+      setTriageAgentId("");
+    }
   };
 
   const handleSave = async (event: FormEvent) => {
@@ -229,12 +262,22 @@ export default function SharedWakeRules({ agents }: { agents: Row[] }) {
               <SlidersHorizontal size={17} />
             </div>
             <div className="min-w-0">
-              <h2
-                id="crew-shared-wake-rules"
-                className="text-base font-semibold m-0"
-              >
-                {t("When agents wake up")}
-              </h2>
+              <div className="inline-flex items-center gap-1.5 flex-wrap">
+                <h2
+                  id="crew-shared-wake-rules"
+                  className="text-base font-semibold m-0"
+                >
+                  {t("When agents wake up")}
+                </h2>
+                <span
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                >
+                  <Help topic="wake-rules" />
+                </span>
+              </div>
               <p className="text-xs sm:text-sm text-[var(--pc-text-muted)] mt-0.5 mb-0">
                 {t("Shared by Local Watcher and Grok.")}{" "}
                 <span className="font-medium text-[var(--pc-text)]">
@@ -254,7 +297,7 @@ export default function SharedWakeRules({ agents }: { agents: Row[] }) {
 
         <form
           onSubmit={(e) => void handleSave(e)}
-          className="flex flex-col gap-4 pt-3 border-t border-[var(--pc-border)]"
+          className="flex flex-col gap-5 pt-4 border-t border-[var(--pc-border)]"
           aria-label={t("Shared wake rules")}
         >
           {error && (
@@ -274,7 +317,7 @@ export default function SharedWakeRules({ agents }: { agents: Row[] }) {
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <p className="text-xs text-[var(--pc-text-muted)] m-0">
               {t(
-                "A task must be Ready, open, and not waiting for approval before any rule wakes an agent.",
+                "Only open Ready tasks that aren't waiting for your approval can wake an agent.",
               )}
             </p>
             <Button
@@ -284,105 +327,151 @@ export default function SharedWakeRules({ agents }: { agents: Row[] }) {
               disabled={busy || atRecommended}
               onClick={resetRecommended}
             >
-              {t("Reset to recommended")}
+              {t("Reset to defaults")}
             </Button>
           </div>
 
+          {/* Standard triggers (recommended ON) */}
           <fieldset className="space-y-2 border-0 p-0 m-0">
-            <legend className="text-xs font-semibold text-[var(--pc-text)] mb-1.5">
-              {t("Wake an agent when")}
+            <legend className="text-xs font-semibold uppercase tracking-wider text-[var(--pc-text-muted)] mb-2">
+              {t("Standard triggers (on by default)")}
             </legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {sharedWakeRules.map((rule) => (
-                <label
-                  key={rule.reason}
-                  className="flex items-start gap-2.5 rounded-lg border border-[var(--pc-border)] px-3 py-2 text-xs cursor-pointer hover:bg-[var(--pc-surface-subtle)]/50"
-                >
-                  <input
-                    type="checkbox"
-                    checked={subscriptions.includes(rule.reason)}
-                    disabled={busy}
-                    onChange={(e) =>
-                      setSubscriptions((xs) =>
-                        e.target.checked
-                          ? [...xs, rule.reason]
-                          : xs.filter((x) => x !== rule.reason),
-                      )
-                    }
-                    className="mt-0.5"
-                  />
-                  <span className="min-w-0">
-                    <span className="font-medium text-[var(--pc-text)] block">
-                      {t(rule.label)}{" "}
-                      <span className="font-normal text-[var(--pc-text-muted)]">
-                        (
-                        {rule.recommended
-                          ? t("Recommended: on")
-                          : t("Recommended: off")}
-                        )
-                      </span>
-                    </span>
-                    <span className="text-[var(--pc-text-muted)] block mt-0.5">
-                      {t(rule.help)}
-                    </span>
-                  </span>
-                </label>
-              ))}
+            <div className="rounded-xl border border-[var(--pc-border)] divide-y divide-[var(--pc-border)] bg-[var(--pc-surface)] overflow-hidden">
+              {standardWakeRules.map((rule) => {
+                const checked = subscriptions.includes(rule.reason);
+                return (
+                  <div
+                    key={rule.reason}
+                    className="flex items-center justify-between gap-4 px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className="text-xs sm:text-sm font-medium text-[var(--pc-text)]">
+                          {t(rule.label)}
+                        </span>
+                        {rule.helpTopic && <Help topic={rule.helpTopic} />}
+                      </div>
+                      <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0 leading-relaxed">
+                        {t(rule.help)}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={checked}
+                      disabled={busy}
+                      aria-label={t(rule.label)}
+                      onCheckedChange={(v) => toggleRule(rule.reason, v)}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </fieldset>
 
-          {routing && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <label className="space-y-1.5 text-xs">
-                <span className="block font-medium text-[var(--pc-text)]">
-                  {t("Triage agent (unassigned Ready tasks)")}
-                </span>
-                <select
-                  value={triageAgentId}
+          {/* Optional triggers + integrated Triage agent */}
+          <fieldset className="space-y-2 border-0 p-0 m-0">
+            <legend className="text-xs font-semibold uppercase tracking-wider text-[var(--pc-text-muted)] mb-2">
+              {t("Optional")}
+            </legend>
+            <div className="rounded-xl border border-[var(--pc-border)] bg-[var(--pc-surface)] px-3.5 py-3 space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="inline-flex items-center gap-1.5">
+                    <span className="text-xs sm:text-sm font-medium text-[var(--pc-text)]">
+                      {t(triageRule.label)}
+                    </span>
+                    <Help topic="wake-triage" />
+                  </div>
+                  <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0 leading-relaxed">
+                    {t(triageRule.help)}
+                  </p>
+                </div>
+                <Switch
+                  checked={triageEnabled}
                   disabled={busy}
-                  onChange={(e) => setTriageAgentId(e.target.value)}
-                  className="pc-input w-full text-sm h-9"
-                >
-                  <option value="">{t("None (wait for you)")}</option>
-                  {activeAgents.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {val(a, "name")}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1.5 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--pc-text)]">
-                  {t("Agent handoff limit")}
-                  <Help topic="handoff-limit" />
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  step={1}
-                  value={handoffLimit}
-                  disabled={busy}
-                  onChange={(e) => setHandoffLimit(e.target.value)}
-                  className="pc-input w-full text-sm h-9"
+                  aria-label={t(triageRule.label)}
+                  onCheckedChange={(v) => toggleRule("unassigned", v)}
                 />
-                <span className="block text-[11px] text-[var(--pc-text-muted)]">
+              </div>
+
+              {routing && (triageEnabled || triageAgentId !== "") && (
+                <div className="pt-2.5 border-t border-[var(--pc-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="crew-triage-agent"
+                      className="block text-xs font-medium text-[var(--pc-text)]"
+                    >
+                      {t("Triage agent")}
+                    </label>
+                    <p className="text-[11px] text-[var(--pc-text-muted)] mt-0.5 mb-0">
+                      {triageEnabled && !triageAgentId
+                        ? t(
+                            "Pick an agent so unassigned Ready tasks have somewhere to go.",
+                          )
+                        : t(
+                            "Receives unassigned Ready tasks and assigns them to the right teammate.",
+                          )}
+                    </p>
+                  </div>
+                  <select
+                    id="crew-triage-agent"
+                    value={triageAgentId}
+                    disabled={busy}
+                    onChange={(e) => setTriageAgentId(e.target.value)}
+                    className="pc-input sm:w-56 text-sm h-9 shrink-0"
+                  >
+                    <option value="">{t("None (wait for you)")}</option>
+                    {activeAgents.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {val(a, "name")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          </fieldset>
+
+          {/* Loop protection */}
+          {routing && (
+            <div className="rounded-xl border border-[var(--pc-border)] bg-[var(--pc-surface)] px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5">
+                  <label
+                    htmlFor="crew-handoff-limit"
+                    className="text-xs sm:text-sm font-medium text-[var(--pc-text)]"
+                  >
+                    {t("Agent handoff limit")}
+                  </label>
+                  <Help topic="handoff-limit" />
+                </div>
+                <p className="text-xs text-[var(--pc-text-muted)] mt-0.5 mb-0 leading-relaxed">
                   {t(
-                    "Max consecutive handoffs (1–20, recommended 4) before holding the task.",
+                    "Max consecutive bot-to-bot handoffs (1–20, default 4) before Crew pauses the task for you.",
                   )}
-                </span>
-              </label>
+                </p>
+              </div>
+              <input
+                id="crew-handoff-limit"
+                type="number"
+                min={1}
+                max={20}
+                value={handoffLimit}
+                disabled={busy}
+                onChange={(e) => setHandoffLimit(e.target.value)}
+                className="pc-input w-24 text-sm h-9 text-center tabular-nums shrink-0"
+              />
             </div>
           )}
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
             <Button type="submit" variant="primary" size="sm" disabled={!canSave}>
               {t("Save wake rules")}
             </Button>
-            {!subscriptions.length && (
-              <span className="text-xs text-[var(--pc-danger)]">
-                {t("Choose at least one rule.")}
+            {subsChanged && Boolean(config.enabled) && (
+              <span className="text-xs text-[var(--pc-text-muted)]">
+                {t(
+                  "Changing triggers pauses Grok delivery briefly — re-enable it right after saving.",
+                )}
               </span>
             )}
           </div>

@@ -563,7 +563,7 @@ func wakeStreamAllowsCauses(app core.App, causes []string) bool {
 		subs = whJSONStrings(cfg, "subscriptions")
 	}
 	if len(subs) == 0 {
-		subs = []string{"created", "assigned", "reassigned", "ready", "reopened", "review_outcome"}
+		subs = []string{"created", "assigned", "reassigned", "ready", "reopened", "review_outcome", "comment"}
 	}
 	for _, c := range causes {
 		if slices.Contains(subs, c) {
@@ -906,74 +906,21 @@ func whSetupStatus(app core.App, c *core.Record) map[string]any {
 		}
 	}
 	parent := bridge != nil && bridge.GetString("parent_received_at") != ""
-	crossRequired := false
-	for _, m := range whRows(app, "webhook_mappings", "agent!={:agent}", dbx.Params{"agent": c.GetString("agent")}) {
-		if m.GetString("bot_ref") != "" && m.GetBool("enabled") && whActiveAgent(app, m.GetString("agent")) {
-			crossRequired = true
-			break
-		}
-	}
 	recipientAck := bridge != nil && bridge.GetString("recipient_received_at") != "" && bridge.GetBool("recipient_automatic")
+	// Enabling automatic wake-ups requires only the four core setup prerequisites
+	// (active dispatcher, bot mapping, credentials, and synced instructions).
+	// Optional synthetic webhook.test checks remain available via webhook.test
+	// and are surfaced in status fields without blocking enablement.
 	blockers := append([]map[string]any{}, test...)
-	if !runtimeOK {
-		blockers = append(blockers, map[string]any{
-			"code":    "runtime_unverified",
-			"message": "Run the connection test so the webhook routine can report its available tools.",
-		})
-	} else {
-		if !c.GetBool("runtime_execution_protocol") {
-			blockers = append(blockers, map[string]any{
-				"code":    "execution_protocol_missing",
-				"message": "The webhook routine cannot use the required Crew execution protocol. Refresh its tools and test again.",
-			})
-		}
-		if mode == "native" && !c.GetBool("runtime_native_handoff") {
-			blockers = append(blockers, map[string]any{
-				"code":    "native_handoff_missing",
-				"message": "Native bot messaging is unavailable in the webhook routine. Select and test the parent bridge if supported.",
-			})
-		}
-	}
-	bridgeOverdue := false
-	if bridge != nil {
-		bridgeOverdue = boolField(bridgeExported(bridge), "overdue")
-	}
-	if mode == "parent_bridge" {
-		block := func(code, message string) {
-			blockers = append(blockers, map[string]any{"code": code, "message": message})
-		}
-		if !runtimeOK || !c.GetBool("runtime_parent_wake") {
-			block("parent_wake_missing", "The routine must report an available parent-wake tool.")
-		}
-		if !parent {
-			block("parent_receipt_missing", "Wait for the automatically activated parent to acknowledge the test.")
-		}
-		if parent && !bridge.GetBool("parent_native_handoff") {
-			block("parent_native_handoff_missing", "Native bot messaging is unavailable in the parent turn.")
-		}
-		if parent && !bridge.GetBool("parent_execution_protocol") {
-			block("parent_execution_protocol_missing", "The parent cannot use Crew's execution protocol.")
-		}
-		if crossRequired && (bridge == nil || bridge.GetString("recipient_agent") == c.GetString("agent")) {
-			block("recipient_test_required", "Select another mapped bot and run an end-to-end test.")
-		} else if crossRequired && !recipientAck {
-			block("recipient_ack_missing", "Wait for the recipient's automatic acknowledgment; authorize development access in its chat if needed.")
-		}
-		if bridgeOverdue {
-			block("bridge_overdue", "The bridge acknowledgment deadline expired. Inspect the conversations before starting a new test.")
-		}
-	}
-	if !ack {
-		blockers = append(blockers, map[string]any{
-			"code":    "test_ack_missing",
-			"message": "Wait for the harmless connection test acknowledgment before enabling.",
-		})
-	}
 	bridgeRecipient := ""
 	bridgeState := ""
 	if bridge != nil {
 		bridgeRecipient = bridge.GetString("recipient_agent")
 		bridgeState = bridge.GetString("state")
+	}
+	bridgeOverdue := false
+	if bridge != nil {
+		bridgeOverdue = boolField(bridgeExported(bridge), "overdue")
 	}
 	return map[string]any{
 		"dispatch_mode":                  mode,

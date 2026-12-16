@@ -20,12 +20,16 @@ type ModeTab = "chat" | "local" | "grok";
 export function agentChannelStatus(
   agent: Row,
   wakeStatus: WakeStatus | null,
+  grokMapped = false,
 ): {
-  kind: "grok" | "local_live" | "manual";
+  kind: "grok" | "grok_pending" | "local_live" | "manual";
   label: string;
 } {
   if (agent.webhook_active === true) {
     return { kind: "grok", label: t("Grok bot") };
+  }
+  if (grokMapped) {
+    return { kind: "grok_pending", label: t("Grok bot · Finish webhook") };
   }
   if (
     wakeStatus &&
@@ -42,17 +46,19 @@ export default function AgentActivation({
   name,
   connection,
   wakeStatus,
+  grokMapped = false,
   onConfigured,
 }: {
   agent: Row;
   name: string;
   connection: ConnectionState;
   wakeStatus: WakeStatus | null;
+  grokMapped?: boolean;
   onConfigured: (updated: Row) => void;
 }) {
-  const status = agentChannelStatus(agent, wakeStatus);
+  const status = agentChannelStatus(agent, wakeStatus, grokMapped);
   const [tab, setTab] = useState<ModeTab>(
-    status.kind === "grok"
+    status.kind === "grok" || status.kind === "grok_pending"
       ? "grok"
       : status.kind === "local_live"
         ? "local"
@@ -83,13 +89,17 @@ export default function AgentActivation({
           <p className="text-xs text-[var(--pc-text-muted)] m-0">
             {status.kind === "grok"
               ? t("Woken automatically by Grok when a Ready task arrives.")
-              : status.kind === "local_live"
+              : status.kind === "grok_pending"
                 ? t(
-                    "A local watcher on your computer is listening for Ready tasks.",
+                    "Mapped to your Grok Bot. Finish the webhook wizard in Connect an agent to turn on automatic wake-ups.",
                   )
-                : t(
-                    "Use this agent manually in any connected AI chat, or connect a watcher / Grok bot below.",
-                  )}
+                : status.kind === "local_live"
+                  ? t(
+                      "A local watcher on your computer is listening for Ready tasks.",
+                    )
+                  : t(
+                      "Use this agent manually in any connected AI chat, or connect a watcher / Grok bot below.",
+                    )}
           </p>
         </div>
 

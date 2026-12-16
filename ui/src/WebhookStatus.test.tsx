@@ -426,28 +426,17 @@ it("copies one nonsecret setup prompt with current capability discovery", async 
     screen.getByRole("button", { name: "Copy", description: "Copy routing test prompt" }),
   ).toBeDisabled();
 });
-it("keeps role and reporting instructions outside the read-only managed block", async () => {
+it("shows the managed protocol block inside a collapsed debug section without legacy role textareas", async () => {
   await open();
   expect(
-    screen.getByRole("textbox", { name: "Routine instructions" }),
-  ).toHaveAttribute("readonly");
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Reporting instructions" }),
-    { target: { value: "Report task links" } },
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Save instructions" }));
-  await waitFor(() =>
-    expect(crewApi.write).toHaveBeenCalledWith(
-      "webhook.integration.update",
-      {
-        role_instructions: "",
-        reporting_instructions: "Report task links",
-      },
-      config,
-      "",
-      { idempotency_key: expect.any(String) },
-    ),
-  );
+    screen.getByText("View managed protocol block"),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("textbox", { name: "Bot role instructions" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("textbox", { name: "Reporting instructions" }),
+  ).not.toBeInTheDocument();
 });
 
 it("explains a managed block mismatch instead of claiming a revision conflict", async () => {
@@ -463,21 +452,11 @@ it("explains a managed block mismatch instead of claiming a revision conflict", 
   ).not.toBeInTheDocument();
 });
 
-it("switches dispatch path without exposing or replacing credentials", async () => {
+it("hides legacy dispatch path picker from advanced settings", async () => {
   await open();
-  fireEvent.change(screen.getByRole("combobox", { name: "Dispatch path" }), {
-    target: { value: "parent_bridge" },
-  });
-  await waitFor(() =>
-    expect(crewApi.write).toHaveBeenCalledWith(
-      "webhook.integration.update",
-      { dispatch_mode: "parent_bridge" },
-      config,
-      "",
-      { idempotency_key: expect.any(String) },
-    ),
-  );
-  expect(crewApi.write).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByRole("combobox", { name: "Dispatch path" }),
+  ).not.toBeInTheDocument();
 });
 
 it("sends an explicit parent bridge test to a mapped teammate while delivery is disabled", async () => {
@@ -551,7 +530,7 @@ it("keeps parent receipt separate from recipient acknowledgment and shows its bl
   expect(crewApi.write).not.toHaveBeenCalled();
 });
 
-it("copies parent bridge setup and direct owner authorization separately without sending", async () => {
+it("copies parent bridge setup prompt without legacy group authorization prompts", async () => {
   config.dispatch_mode = "parent_bridge";
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {
@@ -563,21 +542,13 @@ it("copies parent bridge setup and direct owner authorization separately without
   await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
   expect(writeText.mock.calls[0][0]).toContain("WakeParent");
   expect(writeText.mock.calls[0][0]).toContain("priority:true");
-  expect(writeText.mock.calls[0][0]).toContain("owner's direct authorization");
-  fireEvent.click(
-    screen.getByRole("button", { name: "Copy", description: "Copy group authorization prompt" }),
-  );
-  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
-  expect(writeText.mock.calls[1][0]).toContain("every bot in this group chat");
-  expect(writeText.mock.calls[1][0]).toContain("Do not respond to other bots");
-  expect(writeText.mock.calls[1][0]).toContain(`${window.location.origin}/mcp`);
-  fireEvent.click(
-    screen.getByRole("button", { name: "Copy", description: "Copy bot authorization prompt" }),
-  );
-  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(3));
-  expect(writeText.mock.calls[2][0]).toContain(`${window.location.origin}/mcp`);
-  expect(writeText.mock.calls[2][0]).toContain("human-review rules");
-  expect(writeText.mock.calls[2][0]).not.toContain("hooks.example");
+  expect(writeText.mock.calls[0][0]).not.toContain("hooks.example");
+  expect(
+    screen.queryByRole("button", { name: "Copy", description: "Copy group authorization prompt" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Copy", description: "Copy bot authorization prompt" }),
+  ).not.toBeInTheDocument();
   expect(crewApi.write).not.toHaveBeenCalled();
 });
 
@@ -609,6 +580,7 @@ const recommended = [
   "reopened",
   "review_outcome",
   "catch_up",
+  "comment",
 ];
 function withRouting(extra: Record<string, unknown> = {}) {
   const routing: Row = {
@@ -643,11 +615,11 @@ it("shows wake rules outside Advanced with explanations and recommended values",
   expect(
     screen.getByRole("checkbox", { name: /Marked ready/ }),
   ).toHaveAccessibleDescription(/normal way to release work/);
-  for (const name of ["Created ready", "Assigned", "Explicit catch-up"])
+  for (const name of ["Created ready", "Assigned", "Explicit catch-up", "Owner comment"])
     expect(
       screen.getByRole("checkbox", { name: new RegExp(`^${name}`) }),
     ).toHaveAccessibleName(`${name} Recommended: on`);
-  for (const name of ["Unassigned (triage)", "Owner comment"])
+  for (const name of ["Unassigned (triage)"])
     expect(
       screen.getByRole("checkbox", {
         name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`),
@@ -684,7 +656,7 @@ it("resets to recommended values without saving", async () => {
   expect(checked).toEqual(recommended);
   expect(
     screen.getByRole("checkbox", { name: /Owner comment/ }),
-  ).not.toBeChecked();
+  ).toBeChecked();
   expect(screen.getByLabelText("Bot handoff limit")).toHaveValue(4);
   expect(
     screen.getByRole("button", { name: "Reset to recommended" }),
@@ -921,17 +893,11 @@ it("keeps a step in progress and its typed values across a background refresh", 
   expect(secret).toHaveAttribute("type", "password");
   expect(document.body).not.toHaveTextContent("synthetic-typed-secret");
 });
-it("does not overwrite edited advanced fields or mapping drafts on refresh", async () => {
+it("does not overwrite edited mapping drafts on refresh", async () => {
   await open();
-  const reporting = screen.getByRole("textbox", {
-    name: "Reporting instructions",
-  });
-  fireEvent.change(reporting, { target: { value: "Draft reporting" } });
   const reference = screen.getByLabelText("Grok Bot reference for Learn");
   fireEvent.change(reference, { target: { value: "Draft bot" } });
   config.revision = 5;
-  config.role_instructions = "Server role";
-  config.reporting_instructions = "Server reporting";
   fixtures.webhook_mappings.push({
     id: "learn-mapping",
     revision: 3,
@@ -939,12 +905,6 @@ it("does not overwrite edited advanced fields or mapping drafts on refresh", asy
     bot_ref: "Elsewhere bot",
   });
   await backgroundRefresh();
-  expect(
-    screen.getByRole("textbox", { name: "Reporting instructions" }),
-  ).toHaveValue("Draft reporting");
-  expect(
-    screen.getByRole("textbox", { name: "Bot role instructions" }),
-  ).toHaveValue("Server role");
   expect(screen.getByLabelText("Grok Bot reference for Learn")).toHaveValue(
     "Draft bot",
   );

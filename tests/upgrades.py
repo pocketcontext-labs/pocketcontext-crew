@@ -277,13 +277,13 @@ def rehearse(target, previous, root):
             assert settings_fields.get('hidden_help') == 'json', settings_fields
             assert current.execute("SELECT coalesce(hidden_help, 'null') FROM crew_settings").fetchall() in ([('null',)], [('',)]), current.execute('SELECT hidden_help FROM crew_settings').fetchall()
             assert current.execute("SELECT selection, recipient FROM crew_reviews").fetchall() == [('any', '')]
-            # Current managed instructions, opt-in comment wakes and the default handoff limit.
+            # Current managed instructions, default comment wakes (0.52.0) and the default handoff limit.
             instructions, subscriptions, enabled, managed_hash = current.execute(
                 "SELECT instructions, subscriptions, enabled, managed_hash FROM crew_webhook_configs WHERE scope='global'").fetchone()
             assert 'id:"execution"' in instructions and 'capabilities_digest' in instructions and not enabled
             assert 'agent_context.instructions' in instructions and 'execution_guidance' in instructions
             assert managed_hash == hashlib.sha256(instructions.encode('utf-8')).hexdigest()
-            assert 'comment' not in json.loads(subscriptions or '[]')
+            assert 'comment' in json.loads(subscriptions or '[]')
             assert current.execute("SELECT max_bot_handoffs FROM crew_webhook_routing").fetchall() == [(4,)]
             assert current.execute('SELECT count(*) FROM crew_tasks WHERE bot_handoffs != 0 OR handoff_limited OR comment_wake_generation != 0').fetchone() == (0,)
         with closing(sqlite3.connect(old_db.as_uri()+'?mode=ro',uri=True)) as db:

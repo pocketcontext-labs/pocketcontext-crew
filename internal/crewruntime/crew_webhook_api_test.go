@@ -352,10 +352,11 @@ func TestWebhookAPIManagedBlockAndStructuredConflicts(t *testing.T) {
 
 func TestWebhookAPISetupRequiresCurrentWebhookRuntime(t *testing.T) {
 	a, c, _, _ := webhookFixture(t)
-	// A new destination makes the existing acknowledgment and runtime report stale.
+	// A new destination makes the existing acknowledgment and runtime report stale,
+	// while direct enablement remains available as soon as credentials and instructions are ready.
 	result := webhookOperation(t, a, "webhook.credentials.update", c.Id, c.GetInt("revision"), map[string]any{"url": "https://93.184.216.34/new-receiver", "secret": "new-synthetic-key"}, "")
 	state := result["setup"].(map[string]any)
-	if state["can_test"] != true || state["can_enable"] != false {
+	if state["can_test"] != true || state["can_enable"] != true || state["runtime_reported"] != false || state["test_acknowledged"] != false {
 		t.Fatal(state)
 	}
 	event := webhookOperation(t, a, "webhook.test", c.Id, int(result["revision"].(float64)), map[string]any{}, "new-test")
@@ -363,13 +364,10 @@ func TestWebhookAPISetupRequiresCurrentWebhookRuntime(t *testing.T) {
 	report := map[string]any{"event_id": event["event_id"], "context": "parent", "native_handoff": true, "execution_protocol": true}
 	executionOperation(t, a, "webhook.runtime.report", c.Id, int(result["revision"].(float64)), report, "", false, 400)
 	report["context"] = "webhook"
-	report["native_handoff"] = false
-	result = webhookOperation(t, a, "webhook.runtime.report", c.Id, int(result["revision"].(float64)), report, "")
-	executionOperation(t, a, "execution.test_ack", "", 0, map[string]any{"event_id": event["event_id"], "epoch": event["epoch"]}, "new-test-ack", false, 200)
-	executionOperation(t, a, "webhook.enable", c.Id, int(result["revision"].(float64)), map[string]any{}, "", false, 400)
 	report["native_handoff"] = true
 	result = webhookOperation(t, a, "webhook.runtime.report", c.Id, int(result["revision"].(float64)), report, "")
-	if result["setup"].(map[string]any)["can_enable"] != true {
+	executionOperation(t, a, "execution.test_ack", "", 0, map[string]any{"event_id": event["event_id"], "epoch": event["epoch"]}, "new-test-ack", false, 200)
+	if result["setup"].(map[string]any)["runtime_reported"] != true || result["setup"].(map[string]any)["can_enable"] != true {
 		t.Fatal(result)
 	}
 }

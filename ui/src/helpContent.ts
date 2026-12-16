@@ -136,10 +136,10 @@ function glossaryEntries() {
       name: t("Get started"),
       question: t("What is Get started?"),
       what: t(
-        "Three steps that take you from an empty Crew to chatting with your first agent.",
+        "Guided steps that take you from an empty Crew to working with your AI team, with a dedicated chat-first flow for Grok Bot and a general flow for other AI apps.",
       ),
       action: t(
-        "Connect your AI app first, create an agent, then start using it in chat. Don't show this again hides this list.",
+        "Use Grok Bot to mirror your starter crew and prepare automatic wake-ups through chat, or switch to General for Claude, ChatGPT, Gemini, and other AI apps. Don't show this again hides this list.",
       ),
     },
     "needs-you": {
@@ -396,6 +396,46 @@ function glossaryEntries() {
       ),
       action: t(
         "Copy them from the routine straight into this form, never into chat. They are stored encrypted, never shown again and not available to agents.",
+      ),
+    },
+    "wake-rules": {
+      name: t("When agents wake up"),
+      question: t("When do agents wake up automatically?"),
+      what: t(
+        "These rules decide which changes on a Ready task wake your Grok Bot or Local Watcher. Tasks on hold or waiting for your approval never wake anyone.",
+      ),
+      action: t(
+        "The standard defaults work well for most teams. Turn on Unassigned tasks only if you want one triage agent to route unassigned Ready tasks.",
+      ),
+    },
+    "wake-owner-comment": {
+      name: t("Owner comment"),
+      question: t("How does Owner comment wake an agent?"),
+      what: t(
+        "Wakes the assigned agent when you comment on a Ready task in the browser, so you can steer work right from the task. Comments posted by agents never wake anyone.",
+      ),
+      action: t(
+        "Leave on to guide agents through task comments, or turn off if you prefer to write personal notes on Ready tasks without waking the bot.",
+      ),
+    },
+    "wake-catch-up": {
+      name: t("Manual catch-up"),
+      question: t("What is Manual catch-up?"),
+      what: t(
+        "Lets you or an assistant explicitly request a catch-up wake for specific Ready tasks—for example after a pause or outage. It never fires automatically on its own.",
+      ),
+      action: t(
+        "Leave on so you can manually nudge stalled Ready tasks when needed.",
+      ),
+    },
+    "wake-triage": {
+      name: t("Unassigned tasks (triage)"),
+      question: t("What is a triage agent?"),
+      what: t(
+        "When turned on, Ready tasks that have no assigned agent wake a single triage agent (such as Build) so it can inspect the task and assign it to the right specialist.",
+      ),
+      action: t(
+        "Turn this on and pick a triage agent if you like adding rough Ready tasks without assigning them first. Leave off if unassigned tasks should wait for you.",
       ),
     },
   } satisfies Record<string, HelpEntry>;

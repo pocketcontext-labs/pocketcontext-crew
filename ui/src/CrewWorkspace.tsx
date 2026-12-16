@@ -988,6 +988,9 @@ export default function CrewWorkspace() {
     [thumbs, setThumbs] = useState<Record<string, CardThumb>>({}),
     // Wake bridges, for "Wake not received" on tasks whose wake is overdue.
     [bridges, setBridges] = useState<Row[]>([]),
+    // Optional Grok webhook config & mappings for onboarding progress and agent badges.
+    [grokConfig, setGrokConfig] = useState<Row | null>(null),
+    [grokMappings, setGrokMappings] = useState<Row[]>([]),
     // The records the Search page shows, for stepping through them.
     [searchEntries, setSearchEntries] = useState<SearchEntry[]>([]);
   const thumbToken = useFileToken(Object.keys(thumbs).length > 0);
@@ -1138,12 +1141,39 @@ export default function CrewWorkspace() {
   useLayoutEffect(() => {
     edited.current = 0;
   }, [dialog?.kind, dialog?.row?.id]);
+  const refreshGrokSetup = useCallback(async () => {
+    await Promise.all([
+      crewApi
+        .read("webhook_configs")
+        .then((rows) => {
+          const next = rows.find((r) => r.scope === "global") ?? null;
+          setGrokConfig((current) =>
+            JSON.stringify(current) === JSON.stringify(next) ? current : next,
+          );
+        })
+        .catch(() => undefined),
+      crewApi
+        .read("webhook_mappings")
+        .then((next) => {
+          setGrokMappings((current) =>
+            JSON.stringify(current) === JSON.stringify(next) ? current : next,
+          );
+        })
+        .catch(() => undefined),
+    ]);
+  }, []);
+  const mappedGrokAgentIds = new Set(
+    grokMappings
+      .filter((m) => val(m, "bot_ref") && m.enabled !== false)
+      .map((m) => val(m, "agent")),
+  );
   // A silent load is the background refresh: it changes data only when the data
   // changed, and a failure leaves the page as it is until the next attempt.
   // It resolves to the outcome, or "stale" when a newer load superseded it.
   const load = useCallback(async ({ silent = false } = {}): Promise<LoadOutcome> => {
     const ticket = ++generation.current;
     loadsInFlight.current++;
+    void refreshGrokSetup();
     void crewApi
       .serverVersion()
       .then((version) => {
@@ -1225,8 +1255,18 @@ export default function CrewWorkspace() {
     refreshingRef.current = true;
     setRefreshing(true);
     setRefreshStatus(null);
+    const startedAt = Date.now();
     try {
-      const outcome = await load();
+      const [outcome] = await Promise.all([
+        load(),
+        connection.kind === "mcp"
+          ? refreshConnectedApps().catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      const remaining = 700 - (Date.now() - startedAt);
+      if (remaining > 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, remaining));
+      }
       if (outcome === "ok") setRefreshStatus({ ok: true, text: t("Updated.") });
       else if (outcome === "failed")
         setRefreshStatus({
@@ -2886,6 +2926,12 @@ export default function CrewWorkspace() {
               copyEndpoint={copyEndpoint}
               connectedAppsCount={connectedAppsCount}
               refreshConnectedApps={refreshConnectedApps}
+              grokConfig={grokConfig}
+              grokMappings={grokMappings}
+              refreshGrokSetup={async () => {
+                await refreshGrokSetup();
+                await load({ silent: true });
+              }}
             />
           )}
           {createAnchor && (
@@ -3747,7 +3793,11 @@ export default function CrewWorkspace() {
                     undefined,
                     markdownText,
                   );
-                  const channel = agentChannelStatus(x, wakeStatus);
+                  const channel = agentChannelStatus(
+                    x,
+                    wakeStatus,
+                    mappedGrokAgentIds.has(x.id),
+                  );
                   return (
                     <div
                       className="crew-agent-tile pc-card p-4 flex flex-col justify-between hover:border-[var(--pc-border-strong)] transition-colors"
@@ -3941,6 +3991,7 @@ export default function CrewWorkspace() {
             close={closeDialog}
             connection={connection}
             wakeStatus={wakeStatus}
+            mappedGrokAgentIds={mappedGrokAgentIds}
             mcpConnected={
               connection.kind === "mcp"
                 ? connectedAppsCount === null
@@ -4005,6 +4056,7 @@ type EditorProps = {
   close: () => void;
   connection: ConnectionState;
   wakeStatus: WakeStatus | null;
+  mappedGrokAgentIds: ReadonlySet<string>;
   mcpConnected?: boolean;
   onAgentConfigured: (agent: Row) => void;
   /** Background reload after a file change (card thumbnails, task status). */
@@ -4165,6 +4217,7 @@ function Editor({
   onAgentConfigured,
   connection,
   wakeStatus,
+  mappedGrokAgentIds,
 }: EditorProps) {
   const readOnly = !!archiveNotice;
   const root = useRef<HTMLDivElement>(null);
@@ -4758,6 +4811,7 @@ function Editor({
                   name={title || val(row, "name")}
                   connection={connection}
                   wakeStatus={wakeStatus}
+                  grokMapped={mappedGrokAgentIds.has(row.id)}
                   onConfigured={onAgentConfigured}
                 />
               </div>

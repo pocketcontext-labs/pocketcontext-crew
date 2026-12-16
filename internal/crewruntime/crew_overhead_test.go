@@ -296,7 +296,7 @@ func TestWakePayloadCarriesProtocolAndDigest(t *testing.T) {
 func TestCompactManagedBlockKeepsRules(t *testing.T) {
 	a := newTestApp(t)
 	block := jsStringConstant(t, "../../pb_hooks/crew_setup.js", "DEFAULT_INSTRUCTIONS")
-	if migrated := jsStringConstant(t, "../../pb_migrations/1803100000_crew_agent_identity.js", "canonical"); migrated != block {
+	if migrated := jsStringConstant(t, "../../pb_migrations/1803200000_crew_direct_enable.js", "canonical"); migrated != block {
 		t.Fatal("migration and setup blocks differ")
 	}
 	config, err := a.app.FindFirstRecordByFilter("crew_webhook_configs", "scope='global'")
@@ -316,7 +316,7 @@ func TestCompactManagedBlockKeepsRules(t *testing.T) {
 		"Never work tasks for the parent", "webhook.bridge.parent", "test_complete", "stop: report missing tools",
 		"the only send allowed while delivery is disabled", "priority:true", "never guess or broadcast",
 		"After a real accepted send", "sent:true", "message_ref only if returned", "keep any recipient ack",
-		"dispatch_task", "only an automatically started turn counts", "prior authorization", "claiming nothing",
+		"dispatch_task", "only an automatically started turn counts",
 		"automatic:true", "never from a later human-triggered turn", "No task work, bot replies",
 		"execution.begin", `role:"dispatcher"`, "self_work", "handoff", "never dispatched", "execution.dispatched",
 		"original dispatcher worker_id/fence", "never authorize work", `role:"recipient"`, "before any task mutation",

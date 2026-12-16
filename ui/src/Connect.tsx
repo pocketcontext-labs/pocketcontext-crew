@@ -101,19 +101,31 @@ function ConnectedApps({
   const [busy, setBusy] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const load = () => {
+  const load = async (manual = false) => {
     setLoading(true);
-    return crewApi
-      .connectedApps()
-      .then((list) => {
-        setApps(list);
-        onCount?.(list.length);
-        setError("");
-      })
-      .catch(() =>
-        setError(t("Could not load connected apps. Refresh to try again.")),
-      )
-      .finally(() => setLoading(false));
+    const startedAt = Date.now();
+    try {
+      const list = await crewApi.connectedApps();
+      if (manual) {
+        const remaining = 700 - (Date.now() - startedAt);
+        if (remaining > 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, remaining));
+        }
+      }
+      setApps(list);
+      onCount?.(list.length);
+      setError("");
+    } catch {
+      if (manual) {
+        const remaining = 700 - (Date.now() - startedAt);
+        if (remaining > 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, remaining));
+        }
+      }
+      setError(t("Could not load connected apps. Refresh to try again."));
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -160,10 +172,13 @@ function ConnectedApps({
           variant="ghost"
           size="sm"
           disabled={loading}
-          onClick={() => void load()}
+          onClick={() => void load(true)}
         >
-          <RefreshCw size={14} />
-          {t("Refresh")}
+          <RefreshCw
+            size={14}
+            className={loading ? "crew-spin-slow" : undefined}
+          />
+          {loading ? t("Refreshing…") : t("Refresh")}
         </Button>
       </div>
 
@@ -338,7 +353,7 @@ export default function Connect({
   const local = connection.kind === "local";
   const [, setConnectedCount] = useState<number | null>(null);
   const [channel, setChannel] = useState<RunChannel>(
-    section === "integration" ? "grok" : "local",
+    section === "integration" || !local ? "grok" : "local",
   );
   const [userPickedChannel, setUserPickedChannel] = useState(
     section === "integration",
@@ -418,17 +433,17 @@ export default function Connect({
               }}
               className="pc-seg !grid grid-cols-3 w-full sm:!inline-flex sm:w-auto shrink-0"
             >
-              <SegmentedControlItem value="chat" className="pc-seg-item">
-                <MessageSquare size={13} className="shrink-0" />
-                <span>{t("In chat")}</span>
+              <SegmentedControlItem value="grok" className="pc-seg-item">
+                <Cloud size={13} className="shrink-0" />
+                <span>{t("Grok")}</span>
               </SegmentedControlItem>
               <SegmentedControlItem value="local" className="pc-seg-item">
                 <Laptop size={13} className="shrink-0" />
                 <span>{t("Local")}</span>
               </SegmentedControlItem>
-              <SegmentedControlItem value="grok" className="pc-seg-item">
-                <Cloud size={13} className="shrink-0" />
-                <span>{t("Grok")}</span>
+              <SegmentedControlItem value="chat" className="pc-seg-item">
+                <MessageSquare size={13} className="shrink-0" />
+                <span>{t("In chat")}</span>
               </SegmentedControlItem>
             </SegmentedControl>
           </div>
