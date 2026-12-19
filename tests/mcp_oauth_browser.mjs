@@ -33,15 +33,14 @@ try{
  const params=new URLSearchParams({client_id:client,redirect_uri:'https://client.example.com/callback',response_type:'code',code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url'),resource:origin+'/mcp',scope:'knowledge',state:'synthetic-state'});
  const consent=await context.newPage();consent.on('pageerror',e=>problems.push(e.message));
  await consent.goto(origin+'/oauth/authorize?'+params);
- await consent.getByText('Registered callback: https://client.example.com/callback',{exact:true}).waitFor();
  assert.equal(await consent.locator('script').count(),1);
  for(const width of [390,320]){await consent.setViewportSize({width,height:844});assert(await consent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'consent must fit mobile width')}
  await consent.setViewportSize({width:390,height:844});
- const allow=consent.getByRole('button',{name:'Allow access',exact:true}),login=consent.getByRole('link',{name:'Log in',exact:true});
+ const allow=consent.getByRole('button',{name:'Allow access',exact:true}),login=consent.getByRole('link',{name:'Sign in to PocketContext Crew',exact:true});
  await login.waitFor();assert.equal(await allow.count(),0);
  assert.equal(await login.getAttribute('href'),'/#/signin?next='+encodeURIComponent('/oauth/authorize?'+params));
  assert.equal(await consent.getByText('open the reader').count(),0);
- assert.equal(await consent.getByRole('link',{name:'Manage connected apps',exact:true}).getAttribute('href'),'/#/connect');
+ assert.equal(await consent.getByRole('link',{name:'Connect & MCP',exact:true}).getAttribute('href'),'/#/connect');
  // A token that looks valid locally but the server rejects: Allow reveals Log in,
  // and the reader shows its form instead of bouncing back to consent.
  const part=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -61,6 +60,7 @@ try{
  await consent.reload();
  await consent.waitForURL(origin+'/oauth/authorize?**');
  assert.equal(consent.url(),origin+'/oauth/authorize?'+params);
+ await consent.getByText('Callback: https://client.example.com/callback',{exact:true}).waitFor();
  await allow.click();
  await consent.waitForURL('https://client.example.com/callback?**');
  const callback=new URL(consent.url());assert.equal(callback.searchParams.get('state'),'synthetic-state');
@@ -86,7 +86,7 @@ try{
   const nativeParams=new URLSearchParams({client_id:registeredNative.data.client_id,redirect_uri:redirect,response_type:'code',code_challenge_method:'S256',code_challenge:createHash('sha256').update(nativeVerifier).digest('base64url'),scope:'knowledge',state:'native-state'});
   const native=await context.newPage();native.on('pageerror',e=>problems.push(e.message));
   await native.goto(origin+'/oauth/authorize?'+nativeParams);
-  await native.getByText('Registered callback: '+redirect,{exact:true}).waitFor();
+  await native.getByText('Callback: '+redirect,{exact:true}).waitFor();
   const cdp=await context.newCDPSession(native);await cdp.send('Page.enable');
   let timer;
   const requested=new Promise((resolve,reject)=>{
