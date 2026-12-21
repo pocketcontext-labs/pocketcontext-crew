@@ -297,6 +297,7 @@ func (s *service) runBackend(ctx context.Context, mode, record string) error {
 	defer stop()
 	cmd := exec.CommandContext(childCtx, path, "drop-backend", mode)
 	configureChild(cmd)
+	cmd.Env = withMemoryLimit(os.Environ(), memoryBudgetForVM(readMemTotalBytes()).Backend)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	s.mu.Lock()

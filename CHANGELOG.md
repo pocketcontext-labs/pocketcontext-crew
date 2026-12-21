@@ -5,6 +5,7 @@ release notes in [docs/releases/](docs/releases/); upgrade steps are in
 [docs/upgrades.md](docs/upgrades.md). Downloads are on the
 [GitHub releases page](https://github.com/pocketcontext-labs/pocketcontext-crew/releases).
 
+- **[0.52.3](docs/releases/0.52.3.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.52.3) · Lower Drop guest minimum compute tier to 1× (`256 MiB`) with adaptive `GOMEMLIMIT` soft memory budgeting across supervisor, backend, and Litestream.
 - **[0.52.2](docs/releases/0.52.2.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.52.2) · Unified Flow-aligned MCP OAuth consent screen (`pocketcontext-core v0.5.3`) with compact 22px product icon, status pill, `Signed in as` line, and side-by-side `Allow access` / `Deny` actions.
 - **[0.52.1](docs/releases/0.52.1.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.52.1) · Fix mobile horizontal overflow on long buttons (including Step 4's inline Grok webhook submit button) and expand mobile onboarding step bodies to full card width.
 - **[0.52.0](docs/releases/0.52.0.md)** · [release](https://github.com/pocketcontext-labs/pocketcontext-crew/releases/tag/v0.52.0) · Chat-first 4-step Grok Bot onboarding on Home with inline webhook credentials, direct wake-up enablement (no synthetic test ping-pong), real hello-task verification, `Owner comment` wake trigger enabled by default (`1803200000_crew_direct_enable.js`), and redesigned Wake Rules UI with contextual `?` help.
